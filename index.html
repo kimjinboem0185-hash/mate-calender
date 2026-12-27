@@ -174,7 +174,6 @@
 
     <!-- 1. 타임테이블 + 확정 숙소 -->
     <main id="view-plan" class="stack">
-      <!-- 확정 숙소 등록 칸 -->
       <section class="card stack">
         <div class="row nowrap">
           <strong>🏨 확정 숙소</strong>
@@ -191,7 +190,6 @@
         <div class="stack" id="stayList"></div>
       </section>
 
-      <!-- 일차별 타임테이블 -->
       <section class="card stack">
         <div class="row nowrap">
           <div class="tabs-scroll" id="dayTabs" style="flex:1;"></div>
@@ -221,7 +219,7 @@
       <section class="stack" id="planList"></section>
     </main>
 
-    <!-- 2. 통합 지도 & 구글맵 내보내기 -->
+    <!-- 2. 통합 지도 (한국어) & 구글맵 내보내기 -->
     <main id="view-map" class="stack hidden">
       <section class="card stack">
         <div class="row nowrap">
@@ -281,7 +279,7 @@
       <section class="stack" id="wishList"></section>
     </main>
 
-    <!-- 4. 하고 싶은 일 (버킷리스트 체크리스트) -->
+    <!-- 4. 하고 싶은 일 -->
     <main id="view-todo" class="stack hidden">
       <section class="card stack">
         <div class="row">
@@ -346,7 +344,7 @@
       <section class="stack" id="expList"></section>
     </main>
 
-    <!-- 6. 중요정보(항공·숙소) + 준비물 -->
+    <!-- 6. 중요정보 + 준비물 -->
     <main id="view-more" class="stack hidden">
       <div class="pill-group" id="moreSubToggle">
         <button data-sub="info" class="active">✈️ 숙소·항공·바우처</button>
@@ -402,7 +400,7 @@
     </main>
   </div>
 
-  <!-- 하단 탭바 (6개 균등 배치) -->
+  <!-- 하단 탭바 -->
   <nav class="bottom-nav">
     <div class="bottom-nav-inner">
       <button class="nav-btn active" data-tab="plan"><span class="ic">🗓️</span>일정</button>
@@ -473,7 +471,7 @@
   <script>
     const DEFAULT_API_URL = "https://script.google.com/macros/s/AKfycbyExSwgjRbDYN0ISfditDSXwoZTljAYvb-8kC-bFsngq6E8E0bUuetK5Wg5KFoELHV3/exec";
     const DEFAULT_API_KEY = "beomjo2026";
-    const STORE_KEY = "beomjo_japan_gas_v4";
+    const STORE_KEY = "beomjo_japan_gas_v5";
 
     const FOOD_WORDS = [
       "라멘","라면","스시","초밥","야키니쿠","야끼니꾸","돈카츠","돈까스","규카츠","우동","소바","텐동","카레",
@@ -499,10 +497,10 @@
       dayCount: 4,
       wishFilter: "전체",
       todoFilter: "전체",
-      plans: [],   // { id, day, time, title, url, memo, cat, coords }
-      stays: [],   // { id, name, days, url, coords, memo }
-      wishes: [],  // { id, cat, title, area, url, coords, memo, added, rating }
-      todos: [],   // { id, text, who, memo, done }
+      plans: [],
+      stays: [],
+      wishes: [],
+      todos: [],
       expenses: [],
       infos: [],
       checks: [
@@ -535,7 +533,6 @@
     let sendWishIdx = -1;
     let isPulling = false;
 
-    // Leaflet 지도 상태
     let mapInst = null;
     let mapLayer = null;
     const mapFilterOn = { stay: true, plan_food: true, plan_spot: true, wish_food: true, wish_spot: true };
@@ -653,8 +650,17 @@
       try {
         const res = await fetch(`${state.apiUrl}?key=${encodeURIComponent(state.apiKey)}&action=resolve&url=${encodeURIComponent(url)}`);
         const j = await res.json();
-        return j && j.ok ? j : null;
+        if (!j.ok) {
+          setStatus(`링크 추출 실패: ${j.error || "Apps Script 재배포/권한 확인"}`, "err");
+          return null;
+        }
+        if (j.data && !j.title) {
+          setStatus("Apps Script 새 버전 재배포가 필요해!", "err");
+          return null;
+        }
+        return j;
       } catch {
+        setStatus("링크 조회 연결 실패", "err");
         return null;
       }
     }
@@ -1053,7 +1059,6 @@
       });
     }
 
-    // 통합 지도 데이터 수집 (5개 카테고리)
     function collectMapPoints() {
       const pts = [];
       state.stays.forEach(s => {
@@ -1089,12 +1094,14 @@
       return pts;
     }
 
+    // 한국어 구글 지도 타일 적용
     function initMap() {
       if (mapInst || !window.L) return;
       mapInst = L.map("mapCanvas").setView([35.6812, 139.7671], 11);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: "© OpenStreetMap"
+      L.tileLayer("https://mt{s}.google.com/vt/lyrs=m&hl=ko&gl=kr&x={x}&y={y}&z={z}", {
+        subdomains: ["0", "1", "2", "3"],
+        maxZoom: 20,
+        attribution: "© Google"
       }).addTo(mapInst);
       mapLayer = L.layerGroup().addTo(mapInst);
     }
@@ -1219,7 +1226,6 @@
     bindToggle("#ePayerToggle", v => ePayer = v);
     bindToggle("#eMethodToggle", v => eMethod = v);
 
-    // 확정 숙소 등록
     $("btnToggleStayForm").onclick = () => $("stayForm").classList.toggle("hidden");
     $("btnAddStay").onclick = async () => {
       const raw = $("sInput").value.trim();
@@ -1242,7 +1248,6 @@
       saveLocal(); renderStays(); await pushTab("stay");
     };
 
-    // 타임테이블 추가 & 이날 동선 구글맵 열기
     $("btnAddDay").onclick = async () => { state.dayCount += 1; state.activeDay = state.dayCount; saveLocal(); renderPlans(); await pushTab("meta"); };
     $("btnAddPlan").onclick = async () => {
       const titleInput = $("pTitle").value.trim();
@@ -1286,11 +1291,9 @@
       const origin = encodeURIComponent(stops[0]);
       const dest = encodeURIComponent(stops[stops.length - 1]);
       const wp = stops.slice(1, -1).map(encodeURIComponent).join("|");
-      const routeUrl = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${wp ? `&waypoints=${wp}` : ""}&travelmode=transit`;
-      window.open(routeUrl, "_blank");
+      window.open(`https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${wp ? `&waypoints=${wp}` : ""}&travelmode=transit`, "_blank");
     };
 
-    // 지도 필터 & CSV 내보내기
     document.querySelectorAll("#mapFilters .mf-btn").forEach(b => b.onclick = () => {
       const k = b.dataset.k;
       mapFilterOn[k] = !mapFilterOn[k];
@@ -1300,7 +1303,6 @@
     $("btnFitMap").onclick = () => renderMap(true);
     $("btnExportCsv").onclick = exportMyMapsCsv;
 
-    // 가고 싶은 곳 추가
     $("btnAddWish").onclick = async () => {
       const raw = $("wInput").value.trim();
       if (!raw) return;
@@ -1330,7 +1332,6 @@
       saveLocal(); renderWishes(); await pushTab("wish");
     };
 
-    // 위시리스트 -> 타임테이블 보내기 (좌표·카테고리 유지!)
     $("btnCloseSend").onclick = () => $("sendDayModal").classList.add("hidden");
     $("btnConfirmSend").onclick = async () => {
       if (sendWishIdx < 0) return;
@@ -1350,7 +1351,6 @@
       await pushTab("plan"); await pushTab("wish");
     };
 
-    // 하고 싶은 일 추가
     $("btnAddTodo").onclick = async () => {
       const text = $("tText").value.trim();
       if (!text) return;
@@ -1359,7 +1359,6 @@
       saveLocal(); renderTodos(); await pushTab("todo");
     };
 
-    // 지출 추가
     $("btnAddExp").onclick = async () => {
       const title = $("eTitle").value.trim(), amount = Number($("eAmount").value);
       if (!title || !amount) return;
@@ -1372,7 +1371,6 @@
       saveLocal(); renderExpenses(); await pushTab("exp");
     };
 
-    // 중요 정보 & 준비물 추가
     $("btnAddInfo").onclick = async () => {
       const title = $("iTitle").value.trim();
       if (!title) return;
@@ -1391,7 +1389,6 @@
       saveLocal(); renderChecks(); await pushTab("check");
     };
 
-    // 설정 & 배경화면
     $("btnSettings").onclick = () => {
       $("cfgApiUrl").value = state.apiUrl;
       $("cfgApiKey").value = state.apiKey;
