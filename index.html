@@ -8,8 +8,6 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="범죠 일본 침공" />
   <title>범죠 일본 침공 🇯🇵</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     :root {
       --bg: #f6f7f9;
@@ -109,7 +107,24 @@
     .check-row.done .chk-box { background: var(--ink); border-color: var(--ink); color: #fff; }
     a.map-link { font-size: 12px; font-weight: 700; color: var(--accent); text-decoration: none; }
 
-    #mapCanvas { width: 100%; height: 390px; border-radius: 16px; border: 1px solid var(--line); z-index: 1; }
+    /* 영업시간 스타일 */
+    .hours-box { display: flex; flex-direction: column; gap: 4px; }
+    .hours-summary {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 11.5px; font-weight: 700; color: #344054;
+      background: #f4f6fa; padding: 3px 8px; border-radius: 8px;
+    }
+    .hours-summary.closed { background: #fef3f2; color: #b42318; }
+    .hours-edit { font-size: 11px; color: var(--muted); cursor: pointer; padding: 2px 5px; border-radius: 6px; background: #f2f4f7; }
+    .hours-detail {
+      background: #f8fafc; border: 1px solid var(--line); border-radius: 10px;
+      padding: 8px 10px; font-size: 11.5px; line-height: 1.6; color: #475467;
+    }
+    .hours-detail .h-today { font-weight: 800; color: var(--ink); }
+    .hours-detail .h-closed { color: #b42318; font-weight: 700; }
+
+    /* 구글맵 전용 스타일 */
+    #mapCanvas { width: 100%; height: 440px; border-radius: 16px; border: 1px solid var(--line); overflow: hidden; background: #e8edf3; }
     .map-filters { display: flex; flex-wrap: wrap; gap: 6px; }
     .mf-btn {
       display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px;
@@ -122,12 +137,28 @@
     .mf-btn.on[data-k="plan_spot"] { background: #1d4ed8; }
     .mf-btn.on[data-k="wish_food"] { background: #f43f5e; }
     .mf-btn.on[data-k="wish_spot"] { background: #0ea5e9; }
-    .pin-dot {
-      width: 28px; height: 28px; border-radius: 999px;
-      display: grid; place-items: center; font-size: 14px;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.32); border: 2.5px solid #fff;
+
+    .search-results { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+    .search-results::-webkit-scrollbar { display: none; }
+    .sr-chip {
+      flex-shrink: 0; max-width: 210px; text-align: left;
+      background: #fff; border: 1px solid var(--line); border-radius: 14px;
+      padding: 8px 11px; display: flex; flex-direction: column; gap: 2px;
+      box-shadow: 0 2px 8px rgba(17,19,24,.06);
     }
-    .pin-dot.wish-style { border: 2.5px dashed #fff; opacity: 0.92; }
+    .sr-chip strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sr-chip span { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* 장소 상세 모달 (지도 클릭 시) */
+    .place-photo { width: 100%; height: 185px; object-fit: cover; border-radius: 16px; background: #eef2f6; }
+    .toast {
+      position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom));
+      transform: translateX(-50%); background: rgba(17,19,24,0.92); color: #fff;
+      padding: 10px 16px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      z-index: 90; pointer-events: none; transition: opacity 0.25s; opacity: 0;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.22); white-space: nowrap;
+    }
+    .toast.show { opacity: 1; }
 
     .bottom-nav { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,.93); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid var(--line); padding: 7px 6px calc(7px + env(safe-area-inset-bottom)); z-index: 40; }
     .bottom-nav-inner { max-width: 600px; margin: 0 auto; display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
@@ -200,7 +231,7 @@
           <input id="pTitle" placeholder="일정 / 장소명 (비우면 링크에서 추출)" />
         </div>
         <div class="grid2">
-          <input id="pUrl" placeholder="구글 맵 링크 (지도 핀용)" />
+          <input id="pUrl" placeholder="구글 맵 링크 (지도 핀·영업시간용)" />
           <div class="pill-group" id="pCatToggle">
             <button data-cat="auto" class="active">✨ 자동</button>
             <button data-cat="식당">🍜 식당</button>
@@ -219,31 +250,42 @@
       <section class="stack" id="planList"></section>
     </main>
 
-    <!-- 2. 통합 지도 (한국어) & 구글맵 내보내기 -->
+    <!-- 2. 진짜 구글맵 탐색 & 내 핀 통합 지도 -->
     <main id="view-map" class="stack hidden">
       <section class="card stack">
         <div class="row nowrap">
           <strong>🗺️ 일본 침공 지도</strong>
           <div class="row nowrap" style="gap:5px;">
-            <button class="sm soft" id="btnFitMap">전체 보기</button>
-            <button class="sm primary" id="btnExportCsv">📥 구글맵 CSV</button>
+            <button class="sm soft" id="btnFixPins" title="좌표·별점·영업시간 일괄 복구">🔧 복구</button>
+            <button class="sm soft" id="btnFitMap">전체</button>
+            <button class="sm primary" id="btnExportCsv">📥 CSV</button>
           </div>
         </div>
+
+        <!-- 구글 Places 검색창 -->
+        <div class="row nowrap" style="gap:6px;">
+          <input id="mapSearchInput" placeholder="🔍 지도 검색 (예: 신주쿠 라멘, 시부야 카페, 돈키호테)" />
+          <button class="primary sm" id="btnMapSearch" style="padding:9px 13px;">검색</button>
+          <button class="soft sm hidden" id="btnClearSearch" style="padding:9px 10px;">✕</button>
+        </div>
+        <div id="searchResultBar" class="search-results hidden"></div>
+
         <div class="map-filters" id="mapFilters">
-          <button class="mf-btn on" data-k="stay">🏨 확정 숙소 (<span id="cnt-stay">0</span>)</button>
+          <button class="mf-btn on" data-k="stay">🏨 숙소 (<span id="cnt-stay">0</span>)</button>
           <button class="mf-btn on" data-k="plan_food">🍜 일정·식당 (<span id="cnt-plan_food">0</span>)</button>
           <button class="mf-btn on" data-k="plan_spot">🚩 일정·장소 (<span id="cnt-plan_spot">0</span>)</button>
           <button class="mf-btn on" data-k="wish_food">🍽️ 후보·식당 (<span id="cnt-wish_food">0</span>)</button>
           <button class="mf-btn on" data-k="wish_spot">📌 후보·장소 (<span id="cnt-wish_spot">0</span>)</button>
         </div>
+
         <div id="mapCanvas"></div>
-        <div class="sub" id="mapHint">구글 맵 링크를 넣어 등록한 장소들이 자동으로 핀 찍혀! (점선 테두리 = 가고 싶은 곳 후보)</div>
+        <div class="sub" id="mapHint">💡 지도 위 가게·명소를 바로 누르면 사진·별점·영업시간이 뜨고 원터치로 담을 수 있어!</div>
       </section>
 
       <section class="card stack">
         <strong style="font-size:14px;">📍 구글 맵(My Maps)에 한 번에 옮기는 법</strong>
         <div class="sub" style="line-height:1.55;">
-          1) 위 <b>📥 구글맵 CSV</b>를 받거나, 우리 구글 시트의 <b>[지도내보내기]</b> 탭을 그대로 써.<br/>
+          1) 위 <b>📥 CSV</b>를 받거나, 우리 구글 시트의 <b>[지도내보내기]</b> 탭을 그대로 써.<br/>
           2) PC에서 <b>mymaps.google.com</b> → 새 지도 만들기 → <b>가져오기</b> → CSV 또는 구글 시트 선택.<br/>
           3) 위치 열은 <b>위도 / 경도</b>, 제목은 <b>이름</b>, 스타일은 <b>카테고리별 분류</b>로 두면 폰 구글맵(저장됨 → 지도)에서 바로 떠!
         </div>
@@ -255,9 +297,9 @@
       <section class="card stack">
         <div class="row">
           <strong>가고 싶은 곳 모아두기</strong>
-          <span class="sub">저장 즉시 등록 · 이름/좌표는 뒤에서 자동 완성</span>
+          <span class="sub">링크나 가게명 넣으면 좌표·별점·영업시간 자동 완성</span>
         </div>
-        <textarea id="wInput" rows="2" placeholder="구글 맵 링크(maps.app.goo.gl/...)나 장소명을 붙여넣어"></textarea>
+        <textarea id="wInput" rows="2" placeholder="구글 맵 링크(maps.app.goo.gl/...)나 가게 이름을 입력해줘"></textarea>
         <div class="grid2">
           <input id="wArea" placeholder="지역/역 (예: 신주쿠, 난바)" />
           <div class="pill-group" id="wCatToggle">
@@ -412,6 +454,11 @@
     </div>
   </nav>
 
+  <!-- 지도에서 가게 클릭 시 뜨는 상세 바텀시트 -->
+  <div class="modal-bg hidden" id="placeSheetModal">
+    <div class="modal" id="placeSheetBody"></div>
+  </div>
+
   <!-- 설정 및 배경화면 모달 -->
   <div class="modal-bg hidden" id="settingsModal">
     <div class="modal">
@@ -441,6 +488,10 @@
         <div class="field"><label>수동 환율 (100엔당 원화)</label><input id="cfgManual100" type="number" placeholder="비우면 자동 환율" /></div>
       </div>
       <div class="field">
+        <label>Google Maps API 키</label>
+        <input id="cfgGmapsKey" />
+      </div>
+      <div class="field">
         <label>Apps Script 웹 앱 URL (/exec)</label>
         <input id="cfgApiUrl" />
       </div>
@@ -452,7 +503,7 @@
     </div>
   </div>
 
-  <!-- 위시리스트 -> 타임테이블 보내기 모달 -->
+  <!-- 타임테이블에 넣기 모달 (위시리스트 & 지도 공용) -->
   <div class="modal-bg hidden" id="sendDayModal">
     <div class="modal">
       <div class="row">
@@ -468,23 +519,27 @@
     </div>
   </div>
 
+  <div class="toast" id="toastEl"></div>
+
   <script>
     const DEFAULT_API_URL = "https://script.google.com/macros/s/AKfycbyExSwgjRbDYN0ISfditDSXwoZTljAYvb-8kC-bFsngq6E8E0bUuetK5Wg5KFoELHV3/exec";
     const DEFAULT_API_KEY = "beomjo2026";
+    const DEFAULT_GMAPS_KEY = "AIzaSyBSV-BKK0mmXCtYvBcpHdS5EAquqDhhKIE";
     const STORE_KEY = "beomjo_japan_gas_v5";
-    const AUTO_PULL_COOLDOWN_MS = 120000; // 앱 전환 자동 새로고침 쿨타임 (2분)
+    const AUTO_PULL_COOLDOWN_MS = 120000;
 
     const FOOD_WORDS = [
       "라멘","라면","스시","초밥","야키니쿠","야끼니꾸","돈카츠","돈까스","규카츠","우동","소바","텐동","카레",
       "오마카세","이자카야","카페","커피","베이커리","빵","디저트","말차","푸딩","버거","타코야키","오코노미야키",
       "장어","히츠마부시","모츠나베","스키야키","샤브샤브","츠케멘","교자","덴푸라","식당","맛집","레스토랑",
-      "술집","호르몬","야키토리","꼬치","이치란","규동","오니기리","전문점","음식점","ramen","sushi","cafe",
-      "coffee","bar","izakaya","yakiniku","udon","soba","bakery","restaurant","tonkatsu","curry","bistro","sweets"
+      "술집","호르몬","야키토리","꼬치","이치란","규동","오니기리","전문점","음식점","스테이크","젤라토","파르페",
+      "ramen","sushi","cafe","coffee","bar","izakaya","yakiniku","udon","soba","bakery","restaurant","tonkatsu","curry","bistro","sweets"
     ];
 
     const defaultState = {
       apiUrl: DEFAULT_API_URL,
       apiKey: DEFAULT_API_KEY,
+      gmapsKey: DEFAULT_GMAPS_KEY,
       bgImage: "",
       bgDim: 22,
       cardAlpha: 90,
@@ -519,9 +574,9 @@
     let state = { ...defaultState, ...saved };
     if (!state.apiUrl || !state.apiUrl.startsWith("https://script.google.com/")) state.apiUrl = DEFAULT_API_URL;
     if (!state.apiKey) state.apiKey = DEFAULT_API_KEY;
+    if (!state.gmapsKey) state.gmapsKey = DEFAULT_GMAPS_KEY;
     if (!Array.isArray(state.stays)) state.stays = [];
     if (!Array.isArray(state.todos)) state.todos = [];
-    // 이전 세션에서 남은 임시 로딩 표시 정리
     state.wishes.forEach(x => delete x._loading);
     state.plans.forEach(x => delete x._loading);
     state.stays.forEach(x => delete x._loading);
@@ -536,13 +591,20 @@
     let ePayer = state.p1;
     let eMethod = "카드";
     let sendWishIdx = -1;
+    let sendDirectPlace = null; // 지도에서 바로 일정 추가할 때 사용
     let isPulling = false;
     let lastPullAt = 0;
     let pendingJobs = 0;
     let postChain = Promise.resolve();
 
-    let mapInst = null;
-    let mapLayer = null;
+    // Google Maps 상태
+    let gmapsPromise = null;
+    let gMap = null;
+    let gPlaceClass = null;
+    let gMarkers = [];
+    let gSearchMarkers = [];
+    let gInfoWin = null;
+    let gAuthFailed = false;
     const mapFilterOn = { stay: true, plan_food: true, plan_spot: true, wish_food: true, wish_spot: true };
 
     const $ = id => document.getElementById(id);
@@ -550,6 +612,119 @@
     const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
     const saveLocal = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
     const hasValidApi = () => Boolean(state.apiUrl && state.apiUrl.startsWith("https://script.google.com/") && state.apiUrl.includes("/exec"));
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = $("toastEl");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+    }
+
+    function isJapanCoord(lat, lng) {
+      const la = Number(lat), ln = Number(lng);
+      return !isNaN(la) && !isNaN(ln) && la >= 24 && la <= 46 && ln >= 122 && ln <= 154;
+    }
+
+    function parseJapanLatLng(str) {
+      const m = String(str || "").match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+      if (m && isJapanCoord(m[1], m[2])) return [Number(m[1]), Number(m[2])];
+      return null;
+    }
+
+    function cleanPlaceTitle(rawTitle) {
+      let s = String(rawTitle || "").trim();
+      if (!s) return "";
+      s = s.replace(/\s*[-·|]\s*Google\s*(지도|Maps).*$/i, "").trim();
+      s = s.split(/\s+[·•・]\s+/)[0].trim();
+      s = s.replace(/\s*[·•・]\s*(?:일본|Japan|〒|\d).*$/i, "").trim();
+      s = s.replace(/,?\s*(?:일본|Japan)?\s*〒\d{3}.*$/i, "").trim();
+      return s;
+    }
+
+    function extractAreaFromAddr(addr) {
+      const s = String(addr || "");
+      const m = s.match(/([가-힣]{1,6}(?:구|시|초|정))\b/);
+      if (m) return m[1].replace(/구$/, "");
+      return "";
+    }
+
+    function guessCatFromPlace(types, name) {
+      const tArr = Array.isArray(types) ? types.map(x => String(x).toLowerCase()) : [];
+      if (tArr.some(t => /(restaurant|cafe|bakery|bar|food|coffee|ramen|sushi|dessert|pub|izakaya|meal_|ice_cream|steak|tea_house|confectionery)/.test(t))) {
+        return "식당";
+      }
+      const lower = String(name || "").toLowerCase();
+      return FOOD_WORDS.some(w => lower.includes(w)) ? "식당" : "장소";
+    }
+
+    function formatWeekdayHours(regHours) {
+      const arr = regHours?.weekdayDescriptions;
+      if (!Array.isArray(arr) || !arr.length) return "";
+      return arr.map(line =>
+        String(line)
+          .replace(/^월요일:\s*/, "월: ")
+          .replace(/^화요일:\s*/, "화: ")
+          .replace(/^수요일:\s*/, "수: ")
+          .replace(/^목요일:\s*/, "목: ")
+          .replace(/^금요일:\s*/, "금: ")
+          .replace(/^토요일:\s*/, "토: ")
+          .replace(/^일요일:\s*/, "일: ")
+          .replace(/휴무일/g, "휴무")
+      ).join("\n");
+    }
+
+    // 카드 안의 영업시간 렌더링 (오늘 시간 요약 + 클릭 시 7일 펼치기 + 수정)
+    function renderHoursBlock(hours, allowEdit = true) {
+      const raw = String(hours || "").trim();
+      if (!raw) {
+        return allowEdit
+          ? `<div class="hours-box"><div class="row" style="justify-content:flex-start;"><span class="badge gray" data-act="edit-hours" style="cursor:pointer;">+ 🕒 영업시간</span></div></div>`
+          : "";
+      }
+      const lines = raw.split(/\n|\s*\|\s*/).map(s => s.trim()).filter(Boolean);
+      const dayNames = ["일","월","화","수","목","금","토"];
+      const todayKey = dayNames[new Date().getDay()];
+      const todayLine = lines.find(l => l.startsWith(todayKey + ":") || l.startsWith(todayKey + "요일")) || lines[0];
+      const closedToday = /휴무|closed/i.test(todayLine);
+      const hasMulti = lines.length > 1;
+      const detailHtml = hasMulti
+        ? `<div class="hours-detail hidden">${lines.map(l => {
+            const isC = /휴무|closed/i.test(l);
+            const isT = l === todayLine;
+            return `<div class="${isC ? "h-closed" : ""} ${isT ? "h-today" : ""}">${esc(l)}</div>`;
+          }).join("")}</div>`
+        : "";
+      return `
+        <div class="hours-box">
+          <div class="row" style="justify-content:flex-start;gap:5px;">
+            <span class="hours-summary ${closedToday ? "closed" : ""}" data-act="toggle-hours" style="${hasMulti ? "cursor:pointer;" : ""}">
+              🕒 ${esc(todayLine)}${hasMulti ? " ▾" : ""}
+            </span>
+            ${allowEdit ? `<span class="hours-edit" data-act="edit-hours" title="영업시간 수정">✏️</span>` : ""}
+          </div>
+          ${detailHtml}
+        </div>
+      `;
+    }
+
+    function bindHoursEvents(el, getHours, setHours) {
+      const tog = el.querySelector('[data-act="toggle-hours"]');
+      const det = el.querySelector(".hours-detail");
+      if (tog && det) {
+        tog.onclick = () => det.classList.toggle("hidden");
+      }
+      const ed = el.querySelector('[data-act="edit-hours"]');
+      if (ed) {
+        ed.onclick = () => {
+          const cur = getHours() || "";
+          const next = prompt("영업시간을 입력해줘 (예: 11:00~22:00 / 수 휴무)", cur.replace(/\n/g, " | "));
+          if (next === null) return;
+          setHours(next.trim().replace(/\s*\|\s*/g, "\n"));
+        };
+      }
+    }
 
     function setStatus(msg, cls = "") {
       const el = $("syncStatus");
@@ -616,11 +791,6 @@
       return s;
     }
 
-    function parseLatLng(str) {
-      const m = String(str || "").match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
-      return m ? [Number(m[1]), Number(m[2])] : null;
-    }
-
     async function fetchPublicRate() {
       try {
         const res = await fetch("https://open.er-api.com/v6/latest/JPY");
@@ -644,10 +814,12 @@
         const qm = url.match(/[?&]q=([^&]+)/);
         const cm = url.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
         if (!title) {
-          if (pm) title = decodeURIComponent(pm[1].replace(/\+/g, " "));
-          else if (qm) title = decodeURIComponent(qm[1].replace(/\+/g, " "));
+          if (pm) title = cleanPlaceTitle(decodeURIComponent(pm[1].replace(/\+/g, " ")));
+          else if (qm) title = cleanPlaceTitle(decodeURIComponent(qm[1].replace(/\+/g, " ")));
         }
-        if (cm) coords = `${Number(cm[1]).toFixed(5)}, ${Number(cm[2]).toFixed(5)}`;
+        if (cm && isJapanCoord(cm[1], cm[2])) {
+          coords = `${Number(cm[1]).toFixed(5)}, ${Number(cm[2]).toFixed(5)}`;
+        }
       }
       const lower = (title + " " + url).toLowerCase();
       return { title, url, coords, guessedCat: FOOD_WORDS.some(w => lower.includes(w)) ? "식당" : "장소" };
@@ -659,12 +831,337 @@
         const res = await fetch(`${state.apiUrl}?key=${encodeURIComponent(state.apiKey)}&action=resolve&url=${encodeURIComponent(url)}`);
         const j = await res.json();
         if (!j.ok || (j.data && !j.title)) return null;
+        if (j.title) j.title = cleanPlaceTitle(j.title) || "구글 맵 장소";
+        if (j.coords && !parseJapanLatLng(j.coords)) j.coords = "";
         return j;
       } catch {
         return null;
       }
     }
 
+    // ==================== Google Maps + Places API (New) ====================
+    window.gm_authFailure = () => {
+      gAuthFailed = true;
+      $("mapHint").innerHTML = `<span style="color:#b42318;font-weight:700;">Google Maps API 인증 오류: GitHub Pages 주소(https://kimjinboem0185-hash.github.io/...)에서 열었는지, API 키 제한 설정을 확인해줘!</span>`;
+    };
+
+    function loadGoogleMapsSdk() {
+      if (gmapsPromise) return gmapsPromise;
+      const key = (state.gmapsKey || DEFAULT_GMAPS_KEY).trim();
+      if (!key) return Promise.reject(new Error("Google Maps API 키 없음"));
+
+      gmapsPromise = new Promise((resolve, reject) => {
+        if (window.google?.maps?.importLibrary) return resolve();
+        window.__gmReady = () => resolve();
+        const s = document.createElement("script");
+        s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&language=ko&region=JP&loading=async&callback=__gmReady`;
+        s.async = true;
+        s.defer = true;
+        s.onerror = () => { gmapsPromise = null; reject(new Error("구글맵 로드 실패")); };
+        document.head.appendChild(s);
+      });
+      return gmapsPromise;
+    }
+
+    async function getPlaceClass() {
+      if (gPlaceClass) return gPlaceClass;
+      await loadGoogleMapsSdk();
+      const { Place } = await google.maps.importLibrary("places");
+      gPlaceClass = Place;
+      return Place;
+    }
+
+    function normalizeGooglePlace(p) {
+      const name = cleanPlaceTitle(typeof p.displayName === "string" ? p.displayName : (p.displayName?.text || "")) || "구글 맵 장소";
+      const loc = p.location;
+      let coords = "";
+      if (loc) {
+        const la = typeof loc.lat === "function" ? loc.lat() : loc.lat;
+        const ln = typeof loc.lng === "function" ? loc.lng() : loc.lng;
+        if (isJapanCoord(la, ln)) coords = `${Number(la).toFixed(5)}, ${Number(ln).toFixed(5)}`;
+      }
+      const rating = p.rating
+        ? (p.userRatingCount ? `${Number(p.rating).toFixed(1)} (${Number(p.userRatingCount).toLocaleString()})` : Number(p.rating).toFixed(1))
+        : "";
+      const hours = formatWeekdayHours(p.regularOpeningHours);
+      const addr = p.formattedAddress || "";
+      const area = extractAreaFromAddr(addr);
+      const cat = guessCatFromPlace(p.types, name);
+      let photoUrl = "";
+      try {
+        if (p.photos && p.photos.length > 0 && typeof p.photos[0].getURI === "function") {
+          photoUrl = p.photos[0].getURI({ maxWidth: 720, maxHeight: 420 });
+        }
+      } catch {}
+      const url = p.googleMapsURI || (coords ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name)}` : "");
+      return { id: p.id || "", name, coords, rating, hours, addr, area, cat, photoUrl, url };
+    }
+
+    // 장소명/좌표로 구글 Places API(New)에서 별점·영업시간·정밀좌표 조회
+    async function enrichViaPlaces(query, nearCoords = "") {
+      if (!query || query === "구글 맵 장소") return null;
+      try {
+        const Place = await getPlaceClass();
+        const req = {
+          textQuery: /일본|japan/i.test(query) ? query : `${query} 일본`,
+          fields: ["id", "displayName", "formattedAddress", "location", "rating", "userRatingCount", "regularOpeningHours", "types", "googleMapsURI"],
+          language: "ko",
+          region: "jp",
+          maxResultCount: 1
+        };
+        const ll = parseJapanLatLng(nearCoords);
+        if (ll) {
+          req.locationBias = { center: { lat: ll[0], lng: ll[1] }, radius: 1500 };
+        }
+        const { places } = await Place.searchByText(req);
+        if (!places || !places.length) return null;
+        return normalizeGooglePlace(places[0]);
+      } catch {
+        return null;
+      }
+    }
+
+    function makePinIcon(color, emoji, dashed = false) {
+      const strokeDash = dashed ? 'stroke-dasharray="4,2.5"' : "";
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 34 34">
+        <circle cx="17" cy="17" r="14" fill="${color}" stroke="#ffffff" stroke-width="2.6" ${strokeDash}/>
+        <text x="17" y="22" font-size="14" text-anchor="middle" font-family="Apple Color Emoji,Segoe UI Emoji,Noto Color Emoji,sans-serif">${emoji}</text>
+      </svg>`;
+      return {
+        url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg),
+        scaledSize: new google.maps.Size(34, 34),
+        anchor: new google.maps.Point(17, 17)
+      };
+    }
+
+    async function initGoogleMap() {
+      if (gMap) return true;
+      try {
+        await loadGoogleMapsSdk();
+        const { Map } = await google.maps.importLibrary("maps");
+        gPlaceClass = (await google.maps.importLibrary("places")).Place;
+        gMap = new Map($("mapCanvas"), {
+          center: { lat: 35.6812, lng: 139.7671 },
+          zoom: 12,
+          clickableIcons: true,
+          streetViewControl: false,
+          mapTypeControl: false,
+          fullscreenControl: true,
+          gestureHandling: "greedy"
+        });
+        gInfoWin = new google.maps.InfoWindow();
+
+        // 구글맵 위 아무 가게/명소(POI) 클릭 시 상세 바텀시트 띄우기
+        gMap.addListener("click", async e => {
+          if (!e.placeId) {
+            gInfoWin.close();
+            return;
+          }
+          e.stop();
+          openPlaceSheetById(e.placeId);
+        });
+        return true;
+      } catch (err) {
+        $("mapHint").innerHTML = `<span style="color:#b42318;font-weight:700;">구글맵을 불러오지 못했어 (${esc(err.message)}). GitHub Pages 주소와 API 키를 확인해줘!</span>`;
+        return false;
+      }
+    }
+
+    async function openPlaceSheetById(placeId) {
+      const modal = $("placeSheetModal");
+      const body = $("placeSheetBody");
+      body.innerHTML = `
+        <div class="row"><strong>🔍 가게 정보 불러오는 중...</strong><button class="sm" id="btnClosePlaceSheet">✕</button></div>
+        <div class="sub">별점 · 사진 · 영업시간을 가져오고 있어</div>
+      `;
+      modal.classList.remove("hidden");
+      $("btnClosePlaceSheet").onclick = () => modal.classList.add("hidden");
+
+      try {
+        const Place = await getPlaceClass();
+        const p = new Place({ id: placeId, requestedLanguage: "ko" });
+        await p.fetchFields({
+          fields: ["id", "displayName", "formattedAddress", "location", "rating", "userRatingCount", "regularOpeningHours", "types", "photos", "googleMapsURI"]
+        });
+        openPlaceSheetData(normalizeGooglePlace(p));
+      } catch (err) {
+        body.innerHTML = `
+          <div class="row"><strong>장소 정보를 가져오지 못했어</strong><button class="sm" id="btnClosePlaceSheet">✕</button></div>
+          <div class="sub err">Places API (New)가 켜져 있는지 확인해줘! (${esc(err.message || err)})</div>
+        `;
+        $("btnClosePlaceSheet").onclick = () => modal.classList.add("hidden");
+      }
+    }
+
+    function openPlaceSheetData(info) {
+      const modal = $("placeSheetModal");
+      const body = $("placeSheetBody");
+      let selectedCat = info.cat;
+      const alreadyWish = state.wishes.some(w => w.title === info.name || (info.coords && w.coords === info.coords));
+
+      const hoursSection = info.hours
+        ? `<div class="hours-detail" style="margin-top:2px;">
+            <div style="font-weight:800;color:#111318;margin-bottom:4px;">🕒 영업시간</div>
+            ${info.hours.split("\n").map(l => {
+              const dayNames = ["일","월","화","수","목","금","토"];
+              const isToday = l.startsWith(dayNames[new Date().getDay()] + ":");
+              const isClosed = /휴무|closed/i.test(l);
+              return `<div class="${isClosed ? "h-closed" : ""} ${isToday ? "h-today" : ""}">${esc(l)}</div>`;
+            }).join("")}
+          </div>`
+        : `<div class="sub">🕒 구글맵에 등록된 영업시간 정보가 없어</div>`;
+
+      body.innerHTML = `
+        <div class="row nowrap">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="badge ${selectedCat === "식당" ? "food" : "spot"}" id="psCatBadge" style="cursor:pointer;">${selectedCat === "식당" ? "🍜 식당" : "🎡 장소"} ⇄</span>
+            ${info.area ? `<span class="badge gray">${esc(info.area)}</span>` : ""}
+            ${alreadyWish ? `<span class="badge ok">이미 장소에 있음 ✓</span>` : ""}
+          </div>
+          <button class="sm" id="btnClosePlaceSheet">✕</button>
+        </div>
+        ${info.photoUrl ? `<img class="place-photo" src="${esc(info.photoUrl)}" alt="${esc(info.name)}" />` : ""}
+        <div class="row" style="justify-content:flex-start;gap:8px;">
+          <strong style="font-size:18px;">${esc(info.name)}</strong>
+          ${info.rating ? `<span class="badge star">⭐ ${esc(info.rating)}</span>` : ""}
+        </div>
+        ${info.addr ? `<div class="sub">📍 ${esc(info.addr)}</div>` : ""}
+        ${hoursSection}
+        <input id="psMemo" placeholder="한 줄 메모 (선택, 예: 웨이팅 있음, 시그니처 메뉴)" />
+        <div class="grid2">
+          <button class="primary" id="btnSheetAddWish">📍 가고 싶은 곳 담기</button>
+          <button class="soft" id="btnSheetAddPlan">🗓️ 일정에 바로 넣기</button>
+        </div>
+        <div class="row">
+          <button class="sm soft" id="btnSheetAddStay">🏨 확정 숙소로 등록</button>
+          ${info.url ? `<a class="map-link" href="${esc(info.url)}" target="_blank" rel="noopener">구글맵에서 리뷰 보기 ↗</a>` : ""}
+        </div>
+      `;
+      modal.classList.remove("hidden");
+
+      $("btnClosePlaceSheet").onclick = () => modal.classList.add("hidden");
+      $("psCatBadge").onclick = () => {
+        selectedCat = selectedCat === "식당" ? "장소" : "식당";
+        $("psCatBadge").className = `badge ${selectedCat === "식당" ? "food" : "spot"}`;
+        $("psCatBadge").textContent = `${selectedCat === "식당" ? "🍜 식당" : "🎡 장소"} ⇄`;
+      };
+
+      $("btnSheetAddWish").onclick = () => {
+        const memo = $("psMemo").value.trim();
+        state.wishes.unshift({
+          id: uid(), cat: selectedCat, title: info.name, area: info.area || "",
+          url: info.url, coords: info.coords, memo, added: false,
+          rating: info.rating, hours: info.hours
+        });
+        saveLocal(); renderWishes(); renderMap(false);
+        modal.classList.add("hidden");
+        showToast(`📍 '${info.name}' 가고 싶은 곳에 담았어!`);
+        pushTab("wish");
+      };
+
+      $("btnSheetAddPlan").onclick = () => {
+        const memo = $("psMemo").value.trim();
+        modal.classList.add("hidden");
+        openSendDirectModal({ ...info, cat: selectedCat, memo });
+      };
+
+      $("btnSheetAddStay").onclick = () => {
+        const memo = $("psMemo").value.trim();
+        const days = prompt("몇 일차 숙소야? (예: Day 1~3 / 2박)", "") || "";
+        state.stays.push({
+          id: uid(), name: info.name, days: days.trim(),
+          url: info.url, coords: info.coords, memo
+        });
+        saveLocal(); renderStays(); renderMap(false);
+        modal.classList.add("hidden");
+        showToast(`🏨 '${info.name}' 확정 숙소로 등록 완료!`);
+        pushTab("stay");
+      };
+    }
+
+    function clearSearchPins() {
+      gSearchMarkers.forEach(m => m.setMap(null));
+      gSearchMarkers = [];
+      $("searchResultBar").innerHTML = "";
+      $("searchResultBar").classList.add("hidden");
+      $("btnClearSearch").classList.add("hidden");
+    }
+
+    async function runMapSearch() {
+      const q = $("mapSearchInput").value.trim();
+      if (!q) return;
+      const btn = $("btnMapSearch");
+      btn.disabled = true; btn.textContent = "...";
+      try {
+        const ok = await initGoogleMap();
+        if (!ok) return;
+        const Place = await getPlaceClass();
+        const req = {
+          textQuery: q,
+          fields: ["id", "displayName", "formattedAddress", "location", "rating", "userRatingCount", "regularOpeningHours", "types", "photos", "googleMapsURI"],
+          language: "ko",
+          region: "jp",
+          maxResultCount: 8
+        };
+        if (gMap && gMap.getZoom() >= 7 && gMap.getBounds()) {
+          req.locationBias = gMap.getBounds();
+        }
+        const { places } = await Place.searchByText(req);
+        clearSearchPins();
+        if (!places || !places.length) {
+          showToast("검색 결과가 없어. 지역명 같이 써서 검색해 봐!");
+          return;
+        }
+
+        const bounds = new google.maps.LatLngBounds();
+        const bar = $("searchResultBar");
+        bar.classList.remove("hidden");
+        $("btnClearSearch").classList.remove("hidden");
+
+        places.forEach((rawP, idx) => {
+          const info = normalizeGooglePlace(rawP);
+          const ll = parseJapanLatLng(info.coords);
+          if (ll) {
+            const pos = { lat: ll[0], lng: ll[1] };
+            bounds.extend(pos);
+            const marker = new google.maps.Marker({
+              map: gMap,
+              position: pos,
+              icon: makePinIcon("#111318", "🔍", false),
+              zIndex: 999 - idx,
+              title: info.name
+            });
+            marker.addListener("click", () => openPlaceSheetData(info));
+            gSearchMarkers.push(marker);
+          }
+
+          const chip = document.createElement("button");
+          chip.className = "sr-chip";
+          chip.innerHTML = `
+            <strong>${esc(info.name)}</strong>
+            <span>${info.rating ? `⭐ ${esc(info.rating)}` : (info.cat === "식당" ? "🍜 식당" : "🎡 장소")}${info.area ? ` · ${esc(info.area)}` : ""}</span>
+          `;
+          chip.onclick = () => {
+            if (ll) { gMap.panTo({ lat: ll[0], lng: ll[1] }); gMap.setZoom(16); }
+            openPlaceSheetData(info);
+          };
+          bar.appendChild(chip);
+        });
+
+        if (!bounds.isEmpty()) {
+          gMap.fitBounds(bounds, 48);
+          if (places.length === 1) {
+            google.maps.event.addListenerOnce(gMap, "idle", () => { if (gMap.getZoom() > 16) gMap.setZoom(16); });
+          }
+        }
+      } catch (err) {
+        showToast("검색 오류: Places API (New) 설정 확인해줘");
+      } finally {
+        btn.disabled = false; btn.textContent = "검색";
+      }
+    }
+
+    // ==================== 데이터 동기화 ====================
     async function pullAll() {
       if (isPulling || !hasValidApi()) return;
       isPulling = true;
@@ -680,17 +1177,21 @@
           return {
             id: String(r[0] || uid()), day: Number(r[1]) || 1, time: normalizeTime(r[2]),
             title, url: String(r[4] || ""), memo: String(r[5] || ""),
-            cat: String(r[6] || inferred), coords: String(r[7] || "")
+            cat: String(r[6] || inferred),
+            coords: parseJapanLatLng(r[7]) ? String(r[7]) : "",
+            hours: String(r[8] || "")
           };
         });
         state.stays = stay.filter(r => r[1]).map(r => ({
           id: String(r[0] || uid()), name: String(r[1]), days: String(r[2] || ""),
-          url: String(r[3] || ""), coords: String(r[4] || ""), memo: String(r[5] || "")
+          url: String(r[3] || ""), coords: parseJapanLatLng(r[4]) ? String(r[4]) : "", memo: String(r[5] || "")
         }));
         state.wishes = wish.filter(r => r[2]).map(r => ({
           id: String(r[0] || uid()), cat: String(r[1] || "장소"), title: String(r[2]),
-          area: String(r[3] || ""), url: String(r[4] || ""), coords: String(r[5] || ""),
-          memo: String(r[6] || ""), added: r[7] === "Y" || r[7] === true, rating: String(r[8] || "")
+          area: String(r[3] || ""), url: String(r[4] || ""),
+          coords: parseJapanLatLng(r[5]) ? String(r[5]) : "",
+          memo: String(r[6] || ""), added: r[7] === "Y" || r[7] === true,
+          rating: String(r[8] || ""), hours: String(r[9] || "")
         }));
         state.todos = todo.filter(r => r[1]).map(r => ({
           id: String(r[0] || uid()), text: String(r[1]), who: String(r[2] || "같이"),
@@ -754,12 +1255,11 @@
       }
     }
 
-    // 순차 저장 큐: 연달아 등록해도 시트 덮어쓰기 충돌 방지
     function pushTab(kind) {
       postChain = postChain.then(() => {
-        if (kind === "plan") return postTab("타임테이블", [["id","day","time","title","url","memo","cat","coords"], ...state.plans.map(x => [x.id, x.day, x.time ? `'${x.time}` : "", x.title, x.url, x.memo, x.cat || "장소", x.coords || ""])]);
+        if (kind === "plan") return postTab("타임테이블", [["id","day","time","title","url","memo","cat","coords","hours"], ...state.plans.map(x => [x.id, x.day, x.time ? `'${x.time}` : "", x.title, x.url, x.memo, x.cat || "장소", x.coords || "", x.hours || ""])]);
         if (kind === "stay") return postTab("확정숙소", [["id","name","days","url","coords","memo"], ...state.stays.map(x => [x.id, x.name, x.days, x.url, x.coords || "", x.memo])]);
-        if (kind === "wish") return postTab("가고싶은곳", [["id","cat","title","area","url","coords","memo","added","rating"], ...state.wishes.map(x => [x.id, x.cat, x.title, x.area, x.url, x.coords, x.memo, x.added ? "Y" : "N", x.rating || ""])]);
+        if (kind === "wish") return postTab("가고싶은곳", [["id","cat","title","area","url","coords","memo","added","rating","hours"], ...state.wishes.map(x => [x.id, x.cat, x.title, x.area, x.url, x.coords, x.memo, x.added ? "Y" : "N", x.rating || "", x.hours || ""])]);
         if (kind === "todo") return postTab("하고싶은일", [["id","text","who","memo","done"], ...state.todos.map(x => [x.id, x.text, x.who, x.memo, x.done ? "Y" : "N"])]);
         if (kind === "exp") return postTab("지출", [["id","date","title","amount","currency","payer","method","memo"], ...state.expenses.map(x => [x.id, x.date ? `'${x.date}` : "", x.title, x.amount, x.currency, x.payer, x.method, x.memo])]);
         if (kind === "info") return postTab("중요정보", [["id","cat","title","when","code","url","memo"], ...state.infos.map(x => [x.id, x.cat, x.title, x.when, x.code, x.url, x.memo])]);
@@ -778,6 +1278,7 @@
       return postChain;
     }
 
+    // ==================== 렌더링 ====================
     function renderRate() {
       $("rate100View").textContent = Math.round(state.jpyRate * 100).toLocaleString();
       $("rateSource").textContent = state.rateSource;
@@ -786,11 +1287,12 @@
     function renderStays() {
       const box = $("stayList");
       if (!state.stays.length) {
-        box.innerHTML = `<div class="sub">확정된 숙소가 아직 없어. [+ 숙소 등록] 눌러서 넣어둬!</div>`;
+        box.innerHTML = `<div class="sub">확정된 숙소가 아직 없어. [+ 숙소 등록] 누르거나 지도에서 호텔 찍어 등록해 봐!</div>`;
         return;
       }
       box.innerHTML = "";
       state.stays.forEach(s => {
+        const hasPin = Boolean(parseJapanLatLng(s.coords));
         const el = document.createElement("div");
         el.className = `item stay-card ${s._loading ? "loading" : ""}`;
         el.innerHTML = `
@@ -798,7 +1300,7 @@
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <span class="badge stay">🏨 확정 숙소</span>
               ${s.days ? `<span class="badge gray">${esc(s.days)}</span>` : ""}
-              ${s._loading ? `<span class="badge">좌표 추출중...</span>` : (s.coords ? `<span class="badge ok">지도 핀 ✓</span>` : "")}
+              ${s._loading ? `<span class="badge">좌표 추출중...</span>` : (hasPin ? `<span class="badge ok">지도 핀 ✓</span>` : "")}
             </div>
             <button class="sm danger">삭제</button>
           </div>
@@ -828,12 +1330,13 @@
       $("dayCountLabel").textContent = `Day ${state.activeDay} 일정 (${items.length}개)`;
       const list = $("planList");
       if (!items.length) {
-        list.innerHTML = `<div class="card sub" style="text-align:center;">Day ${state.activeDay} 일정이 없어. 위에서 추가하거나 [장소]에서 보내봐!</div>`;
+        list.innerHTML = `<div class="card sub" style="text-align:center;">Day ${state.activeDay} 일정이 없어. 위에서 추가하거나 [지도]·[장소]에서 바로 넣어봐!</div>`;
         return;
       }
       list.innerHTML = "";
       items.forEach(it => {
         const isFood = it.cat === "식당";
+        const hasPin = Boolean(parseJapanLatLng(it.coords));
         const el = document.createElement("div");
         el.className = `item ${it._loading ? "loading" : ""}`;
         el.innerHTML = `
@@ -841,14 +1344,18 @@
             <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
               <span class="badge">${esc(it.time || "시간 미정")}</span>
               <span class="badge ${isFood ? "food" : "spot"}" data-act="cat" style="cursor:pointer;">${isFood ? "🍜 식당" : "🎡 장소"}</span>
-              ${it._loading ? `<span class="badge">추출중...</span>` : (it.coords ? `<span class="badge ok">지도 ✓</span>` : "")}
+              ${it._loading ? `<span class="badge">추출중...</span>` : (hasPin ? `<span class="badge ok">지도 ✓</span>` : "")}
             </div>
             <button class="sm danger" data-act="del">삭제</button>
           </div>
           <strong style="font-size:15px;">${esc(it.title)}</strong>
+          ${renderHoursBlock(it.hours, true)}
           ${it.memo ? `<div class="sub">${esc(it.memo)}</div>` : ""}
           ${it.url ? `<a class="map-link" href="${esc(it.url)}" target="_blank" rel="noopener">구글 맵 열기 ↗</a>` : ""}
         `;
+        bindHoursEvents(el, () => it.hours, val => {
+          it.hours = val; saveLocal(); renderPlans(); refreshMapIfOpen(); pushTab("plan");
+        });
         el.querySelector('[data-act="cat"]').onclick = () => {
           it.cat = isFood ? "장소" : "식당";
           saveLocal(); renderPlans(); refreshMapIfOpen(); pushTab("plan");
@@ -865,13 +1372,14 @@
       const list = $("wishList");
       const items = state.wishes.filter(w => state.wishFilter === "전체" || w.cat === state.wishFilter);
       if (!items.length) {
-        list.innerHTML = `<div class="card sub" style="text-align:center;">모아둔 곳이 없어. 구글 맵 링크 복붙해서 쌓아둬 봐!</div>`;
+        list.innerHTML = `<div class="card sub" style="text-align:center;">모아둔 곳이 없어. 링크 붙여넣거나 [지도]에서 가게 눌러 바로 담아봐!</div>`;
         return;
       }
       list.innerHTML = "";
       items.forEach(w => {
         const idx = state.wishes.findIndex(x => x.id === w.id);
         const isFood = w.cat === "식당";
+        const hasPin = Boolean(parseJapanLatLng(w.coords));
         const el = document.createElement("div");
         el.className = `item ${w._loading ? "loading" : ""}`;
         el.innerHTML = `
@@ -892,12 +1400,16 @@
             <strong style="font-size:15px;">${esc(w.title)}</strong>
             <span class="badge star" data-act="rate">${w.rating ? `⭐ ${esc(w.rating)}` : "+ ⭐별점"}</span>
           </div>
-          ${w.memo || w.coords ? `<div class="sub">${w.memo ? esc(w.memo) : ""}${w.memo && w.coords ? " · " : ""}${w.coords ? `지도 핀 ✓` : ""}</div>` : ""}
+          ${renderHoursBlock(w.hours, true)}
+          ${w.memo || hasPin ? `<div class="sub">${w.memo ? esc(w.memo) : ""}${w.memo && hasPin ? " · " : ""}${hasPin ? `지도 핀 ✓` : ""}</div>` : ""}
           <div class="row" style="margin-top:2px;">
             ${w.url ? `<a class="map-link" href="${esc(w.url)}" target="_blank" rel="noopener">구글 맵 보기 ↗</a>` : `<span></span>`}
             <button class="sm primary" data-act="send">🗓️ 타임테이블로 보내기</button>
           </div>
         `;
+        bindHoursEvents(el, () => state.wishes[idx].hours, val => {
+          state.wishes[idx].hours = val; saveLocal(); renderWishes(); refreshMapIfOpen(); pushTab("wish");
+        });
         el.querySelector('[data-act="rename"]').onclick = () => {
           const next = prompt("가게/장소 이름을 입력해줘", w.title);
           if (!next || !next.trim()) return;
@@ -918,7 +1430,7 @@
           state.wishes.splice(idx, 1);
           saveLocal(); renderWishes(); refreshMapIfOpen(); pushTab("wish");
         };
-        el.querySelector('[data-act="send"]').onclick = () => openSendModal(idx);
+        el.querySelector('[data-act="send"]').onclick = () => openSendWishModal(idx);
         list.appendChild(el);
       });
     }
@@ -1069,11 +1581,11 @@
     function collectMapPoints() {
       const pts = [];
       state.stays.forEach(s => {
-        const ll = parseLatLng(s.coords);
-        if (ll) pts.push({ k: "stay", label: "확정숙소", color: "#7c3aed", icon: "🏨", wish: false, name: s.name, sub: s.days, rating: "", memo: s.memo, url: s.url, lat: ll[0], lng: ll[1] });
+        const ll = parseJapanLatLng(s.coords);
+        if (ll) pts.push({ k: "stay", label: "확정숙소", color: "#7c3aed", icon: "🏨", wish: false, name: s.name, sub: s.days, rating: "", hours: "", memo: s.memo, url: s.url, lat: ll[0], lng: ll[1] });
       });
       state.plans.forEach(p => {
-        const ll = parseLatLng(p.coords);
+        const ll = parseJapanLatLng(p.coords);
         if (!ll) return;
         const isFood = p.cat === "식당";
         pts.push({
@@ -1082,11 +1594,11 @@
           color: isFood ? "#dc2626" : "#1d4ed8",
           icon: isFood ? "🍜" : "🚩",
           wish: false, name: p.title, sub: `Day ${p.day}${p.time ? " " + p.time : ""}`,
-          rating: "", memo: p.memo, url: p.url, lat: ll[0], lng: ll[1]
+          rating: "", hours: p.hours || "", memo: p.memo, url: p.url, lat: ll[0], lng: ll[1]
         });
       });
       state.wishes.forEach(w => {
-        const ll = parseLatLng(w.coords);
+        const ll = parseJapanLatLng(w.coords);
         if (!ll) return;
         const isFood = w.cat === "식당";
         pts.push({
@@ -1095,72 +1607,157 @@
           color: isFood ? "#f43f5e" : "#0ea5e9",
           icon: isFood ? "🍽️" : "📌",
           wish: true, name: w.title, sub: w.area,
-          rating: w.rating, memo: w.memo, url: w.url, lat: ll[0], lng: ll[1]
+          rating: w.rating, hours: w.hours || "", memo: w.memo, url: w.url, lat: ll[0], lng: ll[1]
         });
       });
       return pts;
     }
 
-    function initMap() {
-      if (mapInst || !window.L) return;
-      mapInst = L.map("mapCanvas").setView([35.6812, 139.7671], 11);
-      L.tileLayer("https://mt{s}.google.com/vt/lyrs=m&hl=ko&gl=kr&x={x}&y={y}&z={z}", {
-        subdomains: ["0", "1", "2", "3"],
-        maxZoom: 20,
-        attribution: "© Google"
-      }).addTo(mapInst);
-      mapLayer = L.layerGroup().addTo(mapInst);
-    }
-
-    function renderMap(fit = false) {
+    async function renderMap(fit = false) {
       const allPts = collectMapPoints();
       const counts = { stay: 0, plan_food: 0, plan_spot: 0, wish_food: 0, wish_spot: 0 };
       allPts.forEach(p => counts[p.k]++);
       Object.keys(counts).forEach(k => { const el = $(`cnt-${k}`); if (el) el.textContent = counts[k]; });
 
-      initMap();
-      if (!mapInst || !mapLayer) return;
-      mapInst.invalidateSize();
-      mapLayer.clearLayers();
+      const ok = await initGoogleMap();
+      if (!ok || !gMap || gAuthFailed) return;
+
+      gMarkers.forEach(m => m.setMap(null));
+      gMarkers = [];
 
       const visible = allPts.filter(p => mapFilterOn[p.k]);
-      const bounds = [];
+      const bounds = new google.maps.LatLngBounds();
+
       visible.forEach(p => {
-        const divIcon = L.divIcon({
-          className: "",
-          html: `<div class="pin-dot ${p.wish ? "wish-style" : ""}" style="background:${p.color};">${p.icon}</div>`,
-          iconSize: [28, 28],
-          iconAnchor: [14, 14]
+        const pos = { lat: p.lat, lng: p.lng };
+        bounds.extend(pos);
+        const marker = new google.maps.Marker({
+          map: gMap,
+          position: pos,
+          icon: makePinIcon(p.color, p.icon, p.wish),
+          title: p.name,
+          zIndex: p.wish ? 10 : 50
         });
         const gmapLink = p.url || `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
-        const popup = `
-          <div style="min-width:160px;font-family:-apple-system,sans-serif;">
+        const dayNames = ["일","월","화","수","목","금","토"];
+        const hLines = String(p.hours || "").split("\n").filter(Boolean);
+        const todayH = hLines.find(l => l.startsWith(dayNames[new Date().getDay()] + ":")) || hLines[0] || "";
+
+        const popupHtml = `
+          <div style="min-width:175px;max-width:240px;font-family:-apple-system,sans-serif;line-height:1.45;">
             <div style="font-size:11px;font-weight:700;color:${p.color};">${esc(p.label)}${p.sub ? " · " + esc(p.sub) : ""}</div>
-            <div style="font-size:14px;font-weight:800;margin:2px 0;">${esc(p.name)}</div>
+            <div style="font-size:14px;font-weight:800;margin:2px 0;color:#111318;">${esc(p.name)}</div>
             ${p.rating ? `<div style="font-size:12px;color:#b45309;font-weight:700;">⭐ ${esc(p.rating)}</div>` : ""}
+            ${todayH ? `<div style="font-size:11.5px;color:#344054;margin-top:2px;">🕒 ${esc(todayH)}</div>` : ""}
             ${p.memo ? `<div style="font-size:12px;color:#555;margin-top:2px;">${esc(p.memo)}</div>` : ""}
-            <a href="${esc(gmapLink)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px;font-size:12px;font-weight:700;color:#155eef;">구글 맵으로 열기 ↗</a>
+            <a href="${esc(gmapLink)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px;font-size:12px;font-weight:700;color:#155eef;text-decoration:none;">구글 맵으로 열기 ↗</a>
           </div>
         `;
-        L.marker([p.lat, p.lng], { icon: divIcon }).bindPopup(popup).addTo(mapLayer);
-        bounds.push([p.lat, p.lng]);
+        marker.addListener("click", () => {
+          gInfoWin.setContent(popupHtml);
+          gInfoWin.open(gMap, marker);
+        });
+        gMarkers.push(marker);
       });
 
-      if (fit && bounds.length) {
-        mapInst.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+      if (fit && !bounds.isEmpty()) {
+        gMap.fitBounds(bounds, 46);
+        if (visible.length === 1) {
+          google.maps.event.addListenerOnce(gMap, "idle", () => { if (gMap.getZoom() > 15) gMap.setZoom(15); });
+        }
       }
       $("mapHint").textContent = visible.length
-        ? `현재 지도에 ${visible.length}개 핀 표시 중 (실선 원 = 확정/일정, 점선 원 = 가고 싶은 곳 후보)`
-        : "표시할 좌표 핀이 아직 없어. 숙소/일정/장소에 구글 맵 링크를 넣어 등록해 봐!";
+        ? `내 일본 핀 ${visible.length}개 표시 중 · 지도 위 아무 가게나 누르면 사진·별점·영업시간 보고 바로 담을 수 있어!`
+        : "💡 지도 위 가게·명소를 바로 누르거나 위 검색창으로 찾아 원터치로 담아봐!";
     }
 
     function refreshMapIfOpen() {
       if (state.activeTab === "map") renderMap(false);
     }
 
+    // 기존 항목들 좌표 + 별점 + 영업시간을 Places API(New)로 일괄 보강
+    async function fixBrokenPins() {
+      const btn = $("btnFixPins");
+      btn.disabled = true; btn.textContent = "복구중...";
+      pendingJobs++;
+      let changedStay = false, changedPlan = false, changedWish = false, fixedCnt = 0;
+
+      try {
+        for (const s of state.stays) {
+          const need = !parseJapanLatLng(s.coords) || s.name === "구글 맵 장소";
+          if (!need) continue;
+          let qName = cleanPlaceTitle(s.name);
+          if (s.url && (!qName || qName === "구글 맵 장소")) {
+            const srv = await resolveViaServer(s.url);
+            if (srv?.title) qName = srv.title;
+            if (srv?.coords && !s.coords) { s.coords = srv.coords; changedStay = true; }
+          }
+          const gp = await enrichViaPlaces(qName, s.coords);
+          if (gp) {
+            if (s.name === "구글 맵 장소" || /\s+[·•・]\s+|〒\d{3}/.test(s.name)) { s.name = gp.name; changedStay = true; }
+            if (gp.coords && !parseJapanLatLng(s.coords)) { s.coords = gp.coords; changedStay = true; fixedCnt++; }
+          }
+        }
+
+        for (const p of state.plans) {
+          const need = !parseJapanLatLng(p.coords) || !p.hours || p.title === "구글 맵 장소" || /\s+[·•・]\s+|〒\d{3}/.test(p.title);
+          if (!need) continue;
+          setStatus(`일정 보강 중: ${cleanPlaceTitle(p.title)}`);
+          let qName = cleanPlaceTitle(p.title);
+          if (p.url && (!qName || qName === "구글 맵 장소" || !parseJapanLatLng(p.coords))) {
+            const srv = await resolveViaServer(p.url);
+            if (srv?.title && qName === "구글 맵 장소") qName = srv.title;
+            if (srv?.coords && !parseJapanLatLng(p.coords)) { p.coords = srv.coords; changedPlan = true; }
+          }
+          const gp = await enrichViaPlaces(qName, p.coords);
+          if (gp) {
+            if (p.title === "구글 맵 장소" || /\s+[·•・]\s+|〒\d{3}/.test(p.title)) { p.title = gp.name; changedPlan = true; }
+            if (gp.coords && !parseJapanLatLng(p.coords)) { p.coords = gp.coords; changedPlan = true; }
+            if (gp.hours && !p.hours) { p.hours = gp.hours; changedPlan = true; }
+            if (gp.url && !p.url) { p.url = gp.url; changedPlan = true; }
+            fixedCnt++;
+          }
+        }
+
+        for (const w of state.wishes) {
+          const need = !parseJapanLatLng(w.coords) || !w.rating || !w.hours || w.title === "구글 맵 장소" || /\s+[·•・]\s+|〒\d{3}/.test(w.title);
+          if (!need) continue;
+          setStatus(`장소 보강 중: ${cleanPlaceTitle(w.title)}`);
+          let qName = cleanPlaceTitle(w.title);
+          if (w.url && (!qName || qName === "구글 맵 장소" || !parseJapanLatLng(w.coords))) {
+            const srv = await resolveViaServer(w.url);
+            if (srv?.title && qName === "구글 맵 장소") qName = srv.title;
+            if (srv?.coords && !parseJapanLatLng(w.coords)) { w.coords = srv.coords; changedWish = true; }
+          }
+          const gp = await enrichViaPlaces(w.area ? `${qName} ${w.area}` : qName, w.coords);
+          if (gp) {
+            if (w.title === "구글 맵 장소" || /\s+[·•・]\s+|〒\d{3}/.test(w.title)) { w.title = gp.name; changedWish = true; }
+            if (gp.coords && !parseJapanLatLng(w.coords)) { w.coords = gp.coords; changedWish = true; }
+            if (gp.rating && (!w.rating || /^[★☆]+$/.test(w.rating))) { w.rating = gp.rating; changedWish = true; }
+            if (gp.hours && !w.hours) { w.hours = gp.hours; changedWish = true; }
+            if (gp.area && !w.area) { w.area = gp.area; changedWish = true; }
+            if (gp.url && !w.url) { w.url = gp.url; changedWish = true; }
+            fixedCnt++;
+          }
+        }
+
+        saveLocal();
+        renderAll();
+        if (changedStay) await pushTab("stay");
+        if (changedPlan) await pushTab("plan");
+        if (changedWish) await pushTab("wish");
+        if (state.activeTab === "map") renderMap(true);
+        showToast(fixedCnt ? `🔧 ${fixedCnt}개 장소의 좌표·별점·영업시간 복구 완료!` : "이미 모두 완벽하게 채워져 있어 ✓");
+        setStatus("복구 완료", "ok");
+      } finally {
+        pendingJobs = Math.max(0, pendingJobs - 1);
+        btn.disabled = false; btn.textContent = "🔧 복구";
+      }
+    }
+
     function exportMyMapsCsv() {
       const pts = collectMapPoints();
-      if (!pts.length) return alert("내보낼 좌표가 있는 장소가 아직 없어. 구글 맵 링크로 먼저 등록해 줘!");
+      if (!pts.length) return alert("내보낼 일본 좌표 장소가 아직 없어.");
       const csvEsc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
       const header = ["이름", "카테고리", "위도", "경도", "일차/지역", "별점", "메모", "구글맵URL"];
       const rows = [header, ...pts.map(p => [p.name, p.label, p.lat, p.lng, p.sub, p.rating, p.memo, p.url])];
@@ -1189,16 +1786,29 @@
       saveLocal();
     }
 
-    function openSendModal(idx) {
-      sendWishIdx = idx;
-      const w = state.wishes[idx];
-      $("sendTargetName").textContent = `${w.title}${w.rating ? ` (⭐ ${w.rating})` : ""}${w.area ? ` · ${w.area}` : ""}`;
+    function fillDaySelect() {
       const sel = $("sendDaySel");
       sel.innerHTML = "";
       for (let d = 1; d <= state.dayCount; d++) {
         sel.insertAdjacentHTML("beforeend", `<option value="${d}" ${d === state.activeDay ? "selected" : ""}>Day ${d}</option>`);
       }
       $("sendTime").value = "";
+    }
+
+    function openSendWishModal(idx) {
+      sendDirectPlace = null;
+      sendWishIdx = idx;
+      const w = state.wishes[idx];
+      $("sendTargetName").textContent = `${w.title}${w.rating ? ` (⭐ ${w.rating})` : ""}${w.area ? ` · ${w.area}` : ""}`;
+      fillDaySelect();
+      $("sendDayModal").classList.remove("hidden");
+    }
+
+    function openSendDirectModal(placeInfo) {
+      sendWishIdx = -1;
+      sendDirectPlace = placeInfo;
+      $("sendTargetName").textContent = `${placeInfo.name}${placeInfo.rating ? ` (⭐ ${placeInfo.rating})` : ""}${placeInfo.area ? ` · ${placeInfo.area}` : ""}`;
+      fillDaySelect();
       $("sendDayModal").classList.remove("hidden");
     }
 
@@ -1209,7 +1819,7 @@
       switchTab(state.activeTab || "plan");
     }
 
-    // 이벤트 연결
+    // ==================== 이벤트 연결 ====================
     document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
     document.querySelectorAll("#moreSubToggle button").forEach(b => b.onclick = () => switchMoreSub(b.dataset.sub));
     $("btnPull").onclick = pullAll;
@@ -1232,14 +1842,33 @@
     bindToggle("#ePayerToggle", v => ePayer = v);
     bindToggle("#eMethodToggle", v => eMethod = v);
 
-    // 확정 숙소: 즉시 선등록 + 백그라운드 좌표/이름 추출
+    // 모달 바깥 클릭 시 닫기
+    ["placeSheetModal","settingsModal","sendDayModal"].forEach(id => {
+      $(id).onclick = e => { if (e.target === $(id)) $(id).classList.add("hidden"); };
+    });
+
+    // 지도 검색 & 필터
+    $("btnMapSearch").onclick = runMapSearch;
+    $("mapSearchInput").onkeydown = e => { if (e.key === "Enter") runMapSearch(); };
+    $("btnClearSearch").onclick = () => { $("mapSearchInput").value = ""; clearSearchPins(); };
+    document.querySelectorAll("#mapFilters .mf-btn").forEach(b => b.onclick = () => {
+      const k = b.dataset.k;
+      mapFilterOn[k] = !mapFilterOn[k];
+      b.classList.toggle("on", mapFilterOn[k]);
+      renderMap(false);
+    });
+    $("btnFitMap").onclick = () => renderMap(true);
+    $("btnFixPins").onclick = fixBrokenPins;
+    $("btnExportCsv").onclick = exportMyMapsCsv;
+
+    // 확정 숙소 등록
     $("btnToggleStayForm").onclick = () => $("stayForm").classList.toggle("hidden");
     $("btnAddStay").onclick = () => {
       const raw = $("sInput").value.trim();
       if (!raw) return;
       const local = parsePlaceLocal(raw);
       const id = uid();
-      const needResolve = Boolean(local.url && hasValidApi());
+      const needResolve = Boolean(local.url || !local.coords);
       const placeholderName = local.title || (needResolve ? "🔍 숙소 정보 불러오는 중..." : raw);
 
       state.stays.push({
@@ -1255,23 +1884,34 @@
 
       pendingJobs++;
       setStatus("뒤에서 숙소 정보 추출 중...");
-      resolveViaServer(local.url).then(srv => {
+      (async () => {
         const t = state.stays.find(x => x.id === id);
-        if (t) {
-          t._loading = false;
+        if (!t) return;
+        let qName = local.title;
+        if (local.url && hasValidApi()) {
+          const srv = await resolveViaServer(local.url);
           if (srv) {
-            if (t.name === placeholderName && (!local.title || local.title === "구글 맵 장소")) t.name = srv.title || raw;
-            if (srv.coords) t.coords = srv.coords;
-          } else if (t.name === "🔍 숙소 정보 불러오는 중...") {
-            t.name = "확정 숙소";
+            if (!qName || qName === "구글 맵 장소") qName = srv.title;
+            if (srv.coords && parseJapanLatLng(srv.coords)) t.coords = srv.coords;
           }
-          saveLocal(); renderStays(); refreshMapIfOpen();
         }
-        return pushTab("stay");
-      }).finally(() => { pendingJobs = Math.max(0, pendingJobs - 1); });
+        const gp = await enrichViaPlaces(qName, t.coords);
+        if (gp) {
+          if (t.name === placeholderName && (!local.title || local.title === "구글 맵 장소")) t.name = gp.name;
+          if (gp.coords && !parseJapanLatLng(t.coords)) t.coords = gp.coords;
+          if (gp.url && !t.url) t.url = gp.url;
+        } else if (qName) {
+          if (t.name === placeholderName) t.name = qName;
+        } else if (t.name === "🔍 숙소 정보 불러오는 중...") {
+          t.name = "확정 숙소";
+        }
+        t._loading = false;
+        saveLocal(); renderStays(); refreshMapIfOpen();
+        await pushTab("stay");
+      })().finally(() => { pendingJobs = Math.max(0, pendingJobs - 1); });
     };
 
-    // 타임테이블: 즉시 선등록 + 백그라운드 추출
+    // 타임테이블 추가 (링크 또는 장소명 -> 좌표 + 영업시간 자동 완성)
     $("btnAddDay").onclick = () => { state.dayCount += 1; state.activeDay = state.dayCount; saveLocal(); renderPlans(); pushTab("meta"); };
     $("btnAddPlan").onclick = () => {
       const titleInput = $("pTitle").value.trim();
@@ -1281,44 +1921,55 @@
       const url = local.url || rawUrl;
       const catMode = pCatMode;
       const id = uid();
-      const needResolve = Boolean(url && hasValidApi() && (!local.coords || !titleInput));
-      const placeholderTitle = titleInput || local.title || (needResolve ? "🔍 장소 정보 불러오는 중..." : "구글 맵 장소");
+      const needResolve = Boolean(url || titleInput);
+      const placeholderTitle = titleInput || local.title || "🔍 장소 정보 불러오는 중...";
 
       state.plans.push({
         id, day: state.activeDay, time: $("pTime").value,
         title: placeholderTitle, url, memo: $("pMemo").value.trim(),
-        cat: catMode === "auto" ? local.guessedCat : catMode, coords: local.coords,
-        _loading: needResolve
+        cat: catMode === "auto" ? local.guessedCat : catMode,
+        coords: local.coords, hours: "", _loading: needResolve
       });
       ["pTitle","pUrl","pMemo"].forEach(i => $(i).value = "");
       saveLocal(); renderPlans();
 
-      if (!needResolve) { pushTab("plan"); return; }
-
       pendingJobs++;
-      setStatus("뒤에서 일정 좌표 추출 중...");
-      resolveViaServer(url).then(srv => {
+      setStatus("뒤에서 일정 좌표·영업시간 추출 중...");
+      (async () => {
         const t = state.plans.find(x => x.id === id);
-        if (t) {
-          t._loading = false;
+        if (!t) return;
+        let qName = titleInput || local.title;
+        if (url && hasValidApi()) {
+          const srv = await resolveViaServer(url);
           if (srv) {
-            if (!titleInput && t.title === placeholderTitle) t.title = srv.title || "구글 맵 장소";
-            if (srv.coords) t.coords = srv.coords;
+            if (!qName || qName === "구글 맵 장소") qName = srv.title;
+            if (srv.coords && parseJapanLatLng(srv.coords)) t.coords = srv.coords;
             if (catMode === "auto" && srv.guessedCat) t.cat = srv.guessedCat;
-          } else if (t.title === "🔍 장소 정보 불러오는 중...") {
-            t.title = "구글 맵 장소";
           }
-          saveLocal(); renderPlans(); refreshMapIfOpen();
         }
-        return pushTab("plan");
-      }).finally(() => { pendingJobs = Math.max(0, pendingJobs - 1); });
+        const gp = await enrichViaPlaces(qName, t.coords);
+        if (gp) {
+          if (!titleInput && t.title === placeholderTitle) t.title = gp.name;
+          if (gp.coords && !parseJapanLatLng(t.coords)) t.coords = gp.coords;
+          if (gp.hours) t.hours = gp.hours;
+          if (gp.url && !t.url) t.url = gp.url;
+          if (catMode === "auto") t.cat = gp.cat;
+        } else if (qName && t.title === placeholderTitle) {
+          t.title = qName;
+        } else if (t.title === "🔍 장소 정보 불러오는 중...") {
+          t.title = "구글 맵 장소";
+        }
+        t._loading = false;
+        saveLocal(); renderPlans(); refreshMapIfOpen();
+        await pushTab("plan");
+      })().finally(() => { pendingJobs = Math.max(0, pendingJobs - 1); });
     };
 
     $("btnDayRoute").onclick = () => {
       const stops = state.plans
         .filter(x => x.day === state.activeDay)
         .sort((a,b) => (a.time || "99:99").localeCompare(b.time || "99:99"))
-        .map(x => parseLatLng(x.coords) ? x.coords.replace(/\s+/g, "") : x.title)
+        .map(x => parseJapanLatLng(x.coords) ? x.coords.replace(/\s+/g, "") : x.title)
         .filter(Boolean);
       if (stops.length < 1) return alert(`Day ${state.activeDay}에 등록된 장소가 없어.`);
       if (stops.length === 1) return window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stops[0])}`, "_blank");
@@ -1328,16 +1979,7 @@
       window.open(`https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${wp ? `&waypoints=${wp}` : ""}&travelmode=transit`, "_blank");
     };
 
-    document.querySelectorAll("#mapFilters .mf-btn").forEach(b => b.onclick = () => {
-      const k = b.dataset.k;
-      mapFilterOn[k] = !mapFilterOn[k];
-      b.classList.toggle("on", mapFilterOn[k]);
-      renderMap(false);
-    });
-    $("btnFitMap").onclick = () => renderMap(true);
-    $("btnExportCsv").onclick = exportMyMapsCsv;
-
-    // 가고 싶은 곳: 즉시 선등록 + 백그라운드 이름·좌표·별점 추출
+    // 가고 싶은 곳 추가 (링크 또는 이름만 입력해도 좌표·별점·영업시간 자동 완성)
     $("btnAddWish").onclick = () => {
       const raw = $("wInput").value.trim();
       if (!raw) return;
@@ -1346,52 +1988,84 @@
       const memo = $("wMemo").value.trim();
       const catMode = wCatMode;
       const id = uid();
-      const needResolve = Boolean(local.url && hasValidApi());
-      const placeholderTitle = local.title || (needResolve ? "🔍 장소 정보 불러오는 중..." : "구글 맵 장소");
+      const placeholderTitle = local.title || "🔍 장소 정보 불러오는 중...";
 
       state.wishes.unshift({
         id, cat: catMode === "auto" ? local.guessedCat : catMode,
         title: placeholderTitle, area, url: local.url, coords: local.coords,
-        memo, added: false, rating: "", _loading: needResolve
+        memo, added: false, rating: "", hours: "", _loading: true
       });
       ["wInput","wArea","wMemo"].forEach(i => $(i).value = "");
       saveLocal(); renderWishes();
 
-      if (!needResolve) { pushTab("wish"); return; }
-
       pendingJobs++;
-      setStatus("뒤에서 구글 맵 정보 추출 중...");
-      resolveViaServer(local.url).then(srv => {
+      setStatus("뒤에서 좌표·별점·영업시간 추출 중...");
+      (async () => {
         const t = state.wishes.find(x => x.id === id);
-        if (t) {
-          t._loading = false;
+        if (!t) return;
+        let qName = local.title;
+        if (local.url && hasValidApi()) {
+          const srv = await resolveViaServer(local.url);
           if (srv) {
-            if (t.title === placeholderTitle && (!local.title || local.title === "구글 맵 장소")) {
-              t.title = srv.title || "구글 맵 장소";
-            }
-            if (srv.coords) t.coords = srv.coords;
+            if (!qName || qName === "구글 맵 장소") qName = srv.title;
+            if (srv.coords && parseJapanLatLng(srv.coords)) t.coords = srv.coords;
             if (srv.rating) t.rating = srv.rating;
             if (catMode === "auto" && srv.guessedCat) t.cat = srv.guessedCat;
-          } else if (t.title === "🔍 장소 정보 불러오는 중...") {
-            t.title = "구글 맵 장소";
           }
-          saveLocal(); renderWishes(); refreshMapIfOpen();
         }
-        return pushTab("wish");
-      }).finally(() => { pendingJobs = Math.max(0, pendingJobs - 1); });
+        const gp = await enrichViaPlaces(area ? `${qName} ${area}` : qName, t.coords);
+        if (gp) {
+          if (t.title === placeholderTitle && (!local.title || local.title === "구글 맵 장소")) t.title = gp.name;
+          if (gp.coords && !parseJapanLatLng(t.coords)) t.coords = gp.coords;
+          if (gp.rating) t.rating = gp.rating;
+          if (gp.hours) t.hours = gp.hours;
+          if (gp.area && !t.area) t.area = gp.area;
+          if (gp.url && !t.url) t.url = gp.url;
+          if (catMode === "auto") t.cat = gp.cat;
+        } else if (qName && t.title === placeholderTitle) {
+          t.title = qName;
+        } else if (t.title === "🔍 장소 정보 불러오는 중...") {
+          t.title = "구글 맵 장소";
+        }
+        t._loading = false;
+        saveLocal(); renderWishes(); refreshMapIfOpen();
+        await pushTab("wish");
+      })().finally(() => { pendingJobs = Math.max(0, pendingJobs - 1); });
     };
 
     $("btnCloseSend").onclick = () => $("sendDayModal").classList.add("hidden");
     $("btnConfirmSend").onclick = () => {
+      const targetDay = Number($("sendDaySel").value);
+      const timeVal = $("sendTime").value;
+
+      if (sendDirectPlace) {
+        const p = sendDirectPlace;
+        state.plans.push({
+          id: uid(), day: targetDay, time: timeVal,
+          title: p.name, url: p.url,
+          memo: [p.rating ? `⭐${p.rating}` : "", p.area, p.memo].filter(Boolean).join(" · "),
+          cat: p.cat || "장소",
+          coords: parseJapanLatLng(p.coords) ? p.coords : "",
+          hours: p.hours || ""
+        });
+        sendDirectPlace = null;
+        state.activeDay = targetDay;
+        $("sendDayModal").classList.add("hidden");
+        saveLocal(); renderPlans(); refreshMapIfOpen();
+        showToast(`🗓️ Day ${targetDay} 일정에 추가했어!`);
+        pushTab("plan");
+        return;
+      }
+
       if (sendWishIdx < 0) return;
       const w = state.wishes[sendWishIdx];
-      const targetDay = Number($("sendDaySel").value);
       state.plans.push({
-        id: uid(), day: targetDay, time: $("sendTime").value,
+        id: uid(), day: targetDay, time: timeVal,
         title: w.title, url: w.url,
         memo: [w.rating ? `⭐${w.rating}` : "", w.area, w.memo].filter(Boolean).join(" · "),
         cat: w.cat || "장소",
-        coords: w.coords || ""
+        coords: parseJapanLatLng(w.coords) ? w.coords : "",
+        hours: w.hours || ""
       });
       state.wishes[sendWishIdx].added = true;
       state.activeDay = targetDay;
@@ -1441,6 +2115,7 @@
     $("btnSettings").onclick = () => {
       $("cfgApiUrl").value = state.apiUrl;
       $("cfgApiKey").value = state.apiKey;
+      $("cfgGmapsKey").value = state.gmapsKey || DEFAULT_GMAPS_KEY;
       $("cfgManual100").value = "";
       $("cfgP1").value = state.p1;
       $("cfgP2").value = state.p2;
@@ -1468,6 +2143,7 @@
     $("btnSaveSettings").onclick = async () => {
       state.apiUrl = $("cfgApiUrl").value.trim() || DEFAULT_API_URL;
       state.apiKey = $("cfgApiKey").value.trim() || DEFAULT_API_KEY;
+      state.gmapsKey = $("cfgGmapsKey").value.trim() || DEFAULT_GMAPS_KEY;
       const m100 = Number($("cfgManual100").value);
       if (m100 > 0) { state.jpyRate = m100 / 100; state.rateSource = "수동 입력"; }
       state.p1 = $("cfgP1").value.trim() || "범";
@@ -1480,7 +2156,6 @@
       await pullAll();
     };
 
-    // 앱 잠깐 나갔다 와도 2분 이내거나 추출 작업 중이면 자동 새로고침 스킵
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
         if (pendingJobs === 0 && Date.now() - lastPullAt > AUTO_PULL_COOLDOWN_MS) {
