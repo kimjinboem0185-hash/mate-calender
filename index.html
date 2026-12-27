@@ -67,6 +67,7 @@
     .av img { width: 100%; height: 100%; object-fit: cover; }
     .title { font-size: 18px; font-weight: 800; letter-spacing: -0.03em; margin: 0; }
     .sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sub.err { color: #b42318; font-weight: 700; }
     .actions { display: flex; gap: 6px; flex-shrink: 0; }
     button, input, select, textarea { font: inherit; color: inherit; }
     button {
@@ -232,7 +233,7 @@
         <div class="field"><label>Supabase URL</label><input type="text" id="sbUrl" /></div>
         <div class="field"><label>Supabase Publishable Key</label><input type="text" id="sbKey" /></div>
         <div class="field"><label>Google Client ID</label><input type="text" id="gClientId" /></div>
-        <div class="field"><label>친구 캘린더 ID</label><input type="text" id="friendCalId" placeholder="friend@gmail.com" /></div>
+        <div class="field"><label>친구 캘린더 ID (DB 공유)</label><input type="text" id="friendCalId" placeholder="friend@gmail.com" /></div>
         <button class="dark" id="btnSaveKeys" style="width:100%;margin-top:8px;">키 저장</button>
       </div>
     </div>
@@ -264,6 +265,11 @@
 
     function ymd(d) {
       return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    }
+    function setStatus(text, isErr = false) {
+      const el = document.getElementById("syncStatus");
+      el.textContent = text;
+      el.classList.toggle("err", isErr);
     }
     function saveLocal() {
       localStorage.setItem(STORAGE, JSON.stringify(cfg));
@@ -317,49 +323,102 @@
       });
     }
 
-    async function pullRoom() {
+    async function pullRoom({ notifyError = false } = {}) {
       const client = sb();
-      if (!client) return;
-      const { data: s } = await client.from("couple_settings").select("*").eq("room_code", cfg.roomCode).maybeSingle();
+      if (!client) {
+        setStatus("Supabase 설정 누락", true);
+        if (notifyError) alert("Supabase URL 또는 Key가 비어 있어.");
+        return false;
+      }
+      const { data: s, error: sErr } = await client
+        .from("couple_settings")
+        .select("*")
+        .eq("room_code", cfg.roomCode)
+        .maybeSingle();
+      if (sErr) {
+        setStatus(`DB 읽기 실패: ${sErr.message}`, true);
+        if (notifyError) alert(`couple_settings 불러오기 실패:\n${sErr.message}`);
+        return false;
+      }
       if (s) {
         cfg.bgImage = s.bg_image ?? "";
         cfg.bgDim = Number.isFinite(Number(s.bg_dim)) ? Number(s.bg_dim) : cfg.bgDim;
         cfg.cardAlpha = Number.isFinite(Number(s.card_alpha)) ? Number(s.card_alpha) : cfg.cardAlpha;
         cfg.myAvatar = s.my_avatar ?? "";
         cfg.partnerAvatar = s.partner_avatar ?? "";
+        if (typeof s.friend_cal_id === "string" && s.friend_cal_id.trim()) {
+          cfg.friendCalId = s.friend_cal_id.trim();
+        }
         saveLocal();
       }
-      const { data: ex } = await client.from("event_extras").select("*").eq("room_code", cfg.roomCode);
-      extras = {};
-      (ex || []).forEach(r => { extras[r.google_event_id] = r; });
-      renderGrid(); renderList();
+      const { data: ex, error: exErr } = await client
+        .from("event_extras")
+        .select("*")
+        .eq("room_code", cfg.roomCode);
+      if (exErr) {
+        setStatus(`댓글 DB 오류: ${exErr.message}`, true);
+        if (notifyError) alert(`event_extras 불러오기 실패:\n${exErr.message}`);
+      } else {
+        extras = {};
+        (ex || []).forEach(r => { extras[r.google_event_id] = r; });
+      }
+      renderGrid();
+      renderList();
+      return true;
     }
 
-    async function pushRoom() {
+    async function upsertCoupleSettings(extraFields = {}) {
       const client = sb();
-      if (!client) return alert("Supabase 키를 먼저 확인해줘.");
-      const payload = {
+      if (!client) return { ok: false, message: "Supabase 키를 먼저 확인해줘." };
+      const basePayload = {
         room_code: cfg.roomCode,
         bg_image: cfg.bgImage || null,
-        bg_dim: Number(cfg.bgDim ?? 25),
-        card_alpha: Number(cfg.cardAlpha ?? 86),
         my_avatar: cfg.myAvatar || null,
         partner_avatar: cfg.partnerAvatar || null,
         updated_at: new Date().toISOString()
       };
-      let { error } = await client.from("couple_settings").upsert(payload);
-      if (error && /bg_dim|card_alpha/i.test(error.message)) {
-        const fallback = {
-          room_code: payload.room_code,
-          bg_image: payload.bg_image,
-          my_avatar: payload.my_avatar,
-          partner_avatar: payload.partner_avatar,
-          updated_at: payload.updated_at
-        };
-        ({ error } = await client.from("couple_settings").upsert(fallback));
-        if (!error) return alert("사진 저장 완료 (DB에 bg_dim/card_alpha 컬럼이 없어 투명도는 내 기기에만 저장됨)");
+      const fullPayload = {
+        ...basePayload,
+        bg_dim: Number(cfg.bgDim ?? 25),
+        card_alpha: Number(cfg.cardAlpha ?? 86),
+        friend_cal_id: (cfg.friendCalId || "").trim() || null,
+        ...extraFields
+      };
+
+      let { error } = await client
+        .from("couple_settings")
+        .upsert(fullPayload, { onConflict: "room_code" });
+
+      if (error && /column|schema cache|friend_cal_id|bg_dim|card_alpha/i.test(error.message)) {
+        const missingCols = [];
+        const fallback = { ...fullPayload };
+        if (/friend_cal_id/i.test(error.message)) { delete fallback.friend_cal_id; missingCols.push("friend_cal_id"); }
+        if (/bg_dim/i.test(error.message)) { delete fallback.bg_dim; missingCols.push("bg_dim"); }
+        if (/card_alpha/i.test(error.message)) { delete fallback.card_alpha; missingCols.push("card_alpha"); }
+        const retry = await client
+          .from("couple_settings")
+          .upsert(missingCols.length ? fallback : basePayload, { onConflict: "room_code" });
+        if (!retry.error) {
+          return {
+            ok: true,
+            partial: true,
+            message: `저장 완료 (단, DB에 ${missingCols.join(", ") || "추가"} 컬럼이 없어 일부 항목은 로컬에만 저장됨)`
+          };
+        }
+        error = retry.error;
       }
-      alert(error ? error.message : "저장 완료 (상대도 열거나 새로고침 시 반영)");
+
+      if (error) {
+        setStatus(`DB 저장 실패: ${error.message}`, true);
+        return { ok: false, message: `Supabase 저장 실패:\n${error.message}` };
+      }
+      setStatus(`DB 저장됨 · ${new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}`);
+      return { ok: true, message: "저장 완료 (상대도 열거나 새로고침 시 반영)" };
+    }
+
+    async function pushRoom() {
+      const res = await upsertCoupleSettings();
+      alert(res.message);
     }
 
     function authGoogle() {
@@ -372,7 +431,7 @@
           token = r.access_token;
           tokenExp = Date.now() + (Number(r.expires_in || 3600) * 1000);
           setAuthButtonNeedsReconnect(false);
-          document.getElementById("syncStatus").textContent = "연결됨 · 동기화 중...";
+          setStatus("연결됨 · 동기화 중...");
           syncAll({ force: true });
         }
       });
@@ -403,17 +462,16 @@
       if (!force && now - lastAutoSync < 15000) return;
       isSyncing = true;
       lastAutoSync = now;
-      const statusEl = document.getElementById("syncStatus");
-      if (!silent) statusEl.textContent = "동기화 중...";
+      if (!silent) setStatus("동기화 중...");
       try {
-        await pullRoom();
+        const dbOk = await pullRoom({ notifyError: force && !silent });
         if (!hasValidToken()) {
           if (token) {
             token = null;
             setAuthButtonNeedsReconnect(true);
-            statusEl.textContent = "세션 만료 · 재연결 필요";
-          } else {
-            statusEl.textContent = "방 동기화됨 · 구글 연결 대기";
+            setStatus("세션 만료 · 재연결 필요", true);
+          } else if (dbOk) {
+            setStatus("방 동기화됨 · 구글 연결 대기");
           }
           renderGrid();
           renderList();
@@ -424,7 +482,7 @@
           token = null;
           tokenExp = 0;
           setAuthButtonNeedsReconnect(true);
-          statusEl.textContent = "토큰 만료 · 재연결 필요";
+          setStatus("토큰 만료 · 재연결 필요", true);
           return;
         }
         const friendRes = cfg.friendCalId
@@ -432,7 +490,7 @@
           : { unauthorized: false, items: [] };
         events = [...mineRes.items, ...friendRes.items];
         const hhmm = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
-        statusEl.textContent = `연결됨 · ${hhmm} 갱신`;
+        setStatus(`연결됨 · ${hhmm} 갱신`);
         renderGrid();
         renderList();
       } finally {
@@ -469,13 +527,17 @@
 
     async function addComment(evId, text) {
       const client = sb();
-      if (!client || !text.trim()) return;
+      if (!client || !text.trim()) return alert("Supabase 설정을 먼저 확인해줘.");
       const prev = extras[evId]?.comments || [];
       const next = [...prev, { text: text.trim(), at: new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) }];
-      await client.from("event_extras").upsert({
+      const { error } = await client.from("event_extras").upsert({
         room_code: cfg.roomCode, google_event_id: evId, comments: next, updated_at: new Date().toISOString()
       }, { onConflict: "google_event_id" });
-      await pullRoom();
+      if (error) {
+        setStatus(`댓글 저장 실패: ${error.message}`, true);
+        return alert(`댓글 저장 실패:\n${error.message}`);
+      }
+      await pullRoom({ notifyError: true });
     }
 
     function renderGrid() {
@@ -550,13 +612,14 @@
     document.getElementById("frAvInput").onchange = async e => { if (e.target.files[0]) { cfg.partnerAvatar = await compress(e.target.files[0], 240, 0.8); renderChrome(); } };
     document.getElementById("btnClearImg").onclick = () => { cfg.bgImage = ""; cfg.myAvatar = ""; cfg.partnerAvatar = ""; saveLocal(); };
     document.getElementById("btnSaveRoom").onclick = async () => { cfg.roomCode = document.getElementById("roomCode").value.trim() || "beomjo-01"; saveLocal(); await pushRoom(); };
-    document.getElementById("btnSaveKeys").onclick = () => {
+    document.getElementById("btnSaveKeys").onclick = async () => {
       cfg.sbUrl = document.getElementById("sbUrl").value.trim();
       cfg.sbKey = document.getElementById("sbKey").value.trim();
       cfg.gClientId = document.getElementById("gClientId").value.trim();
       cfg.friendCalId = document.getElementById("friendCalId").value.trim();
       saveLocal();
-      alert("저장 완료");
+      const res = await upsertCoupleSettings();
+      alert(res.ok ? `키 저장 완료 · ${res.message}` : `로컬 저장은 됐지만 DB 반영 실패:\n${res.message}`);
       syncAll({ force: true });
     };
 
