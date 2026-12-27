@@ -86,6 +86,7 @@
       backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
       display: flex; flex-direction: column; gap: 6px;
     }
+    .item.loading { border-style: dashed; opacity: 0.85; }
     .stay-card { border-color: rgba(124, 58, 237, 0.28); background: rgba(245, 243, 255, 0.92); }
     .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
     .badge.food { background: var(--food-soft); color: var(--food); }
@@ -108,7 +109,6 @@
     .check-row.done .chk-box { background: var(--ink); border-color: var(--ink); color: #fff; }
     a.map-link { font-size: 12px; font-weight: 700; color: var(--accent); text-decoration: none; }
 
-    /* 지도 전용 스타일 */
     #mapCanvas { width: 100%; height: 390px; border-radius: 16px; border: 1px solid var(--line); z-index: 1; }
     .map-filters { display: flex; flex-wrap: wrap; gap: 6px; }
     .mf-btn {
@@ -255,7 +255,7 @@
       <section class="card stack">
         <div class="row">
           <strong>가고 싶은 곳 모아두기</strong>
-          <span class="sub">단축링크 붙여넣으면 이름·좌표·별점 자동 추출</span>
+          <span class="sub">저장 즉시 등록 · 이름/좌표는 뒤에서 자동 완성</span>
         </div>
         <textarea id="wInput" rows="2" placeholder="구글 맵 링크(maps.app.goo.gl/...)나 장소명을 붙여넣어"></textarea>
         <div class="grid2">
@@ -472,6 +472,7 @@
     const DEFAULT_API_URL = "https://script.google.com/macros/s/AKfycbyExSwgjRbDYN0ISfditDSXwoZTljAYvb-8kC-bFsngq6E8E0bUuetK5Wg5KFoELHV3/exec";
     const DEFAULT_API_KEY = "beomjo2026";
     const STORE_KEY = "beomjo_japan_gas_v5";
+    const AUTO_PULL_COOLDOWN_MS = 120000; // 앱 전환 자동 새로고침 쿨타임 (2분)
 
     const FOOD_WORDS = [
       "라멘","라면","스시","초밥","야키니쿠","야끼니꾸","돈카츠","돈까스","규카츠","우동","소바","텐동","카레",
@@ -520,6 +521,10 @@
     if (!state.apiKey) state.apiKey = DEFAULT_API_KEY;
     if (!Array.isArray(state.stays)) state.stays = [];
     if (!Array.isArray(state.todos)) state.todos = [];
+    // 이전 세션에서 남은 임시 로딩 표시 정리
+    state.wishes.forEach(x => delete x._loading);
+    state.plans.forEach(x => delete x._loading);
+    state.stays.forEach(x => delete x._loading);
 
     const params = new URLSearchParams(location.search);
     if (params.get("api")) state.apiUrl = params.get("api").trim();
@@ -532,6 +537,9 @@
     let eMethod = "카드";
     let sendWishIdx = -1;
     let isPulling = false;
+    let lastPullAt = 0;
+    let pendingJobs = 0;
+    let postChain = Promise.resolve();
 
     let mapInst = null;
     let mapLayer = null;
@@ -650,17 +658,9 @@
       try {
         const res = await fetch(`${state.apiUrl}?key=${encodeURIComponent(state.apiKey)}&action=resolve&url=${encodeURIComponent(url)}`);
         const j = await res.json();
-        if (!j.ok) {
-          setStatus(`링크 추출 실패: ${j.error || "Apps Script 재배포/권한 확인"}`, "err");
-          return null;
-        }
-        if (j.data && !j.title) {
-          setStatus("Apps Script 새 버전 재배포가 필요해!", "err");
-          return null;
-        }
+        if (!j.ok || (j.data && !j.title)) return null;
         return j;
       } catch {
-        setStatus("링크 조회 연결 실패", "err");
         return null;
       }
     }
@@ -724,6 +724,7 @@
           if (r[0] === "카드불투명도" && r[1] !== "") state.cardAlpha = Number(r[1]);
         });
         if (ePayer !== state.p1 && ePayer !== state.p2) ePayer = state.p1;
+        lastPullAt = Date.now();
         saveLocal(); renderAll();
         setStatus(`시트 동기화됨 · ${new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})}`, "ok");
       } catch {
@@ -744,6 +745,7 @@
         });
         const j = await res.json();
         if (!j.ok) { setStatus(`저장 오류: ${j.error}`, "err"); return false; }
+        lastPullAt = Date.now();
         setStatus(`자동 저장됨 · ${new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})}`, "ok");
         return true;
       } catch {
@@ -752,24 +754,28 @@
       }
     }
 
+    // 순차 저장 큐: 연달아 등록해도 시트 덮어쓰기 충돌 방지
     function pushTab(kind) {
-      if (kind === "plan") return postTab("타임테이블", [["id","day","time","title","url","memo","cat","coords"], ...state.plans.map(x => [x.id, x.day, x.time ? `'${x.time}` : "", x.title, x.url, x.memo, x.cat || "장소", x.coords || ""])]);
-      if (kind === "stay") return postTab("확정숙소", [["id","name","days","url","coords","memo"], ...state.stays.map(x => [x.id, x.name, x.days, x.url, x.coords || "", x.memo])]);
-      if (kind === "wish") return postTab("가고싶은곳", [["id","cat","title","area","url","coords","memo","added","rating"], ...state.wishes.map(x => [x.id, x.cat, x.title, x.area, x.url, x.coords, x.memo, x.added ? "Y" : "N", x.rating || ""])]);
-      if (kind === "todo") return postTab("하고싶은일", [["id","text","who","memo","done"], ...state.todos.map(x => [x.id, x.text, x.who, x.memo, x.done ? "Y" : "N"])]);
-      if (kind === "exp") return postTab("지출", [["id","date","title","amount","currency","payer","method","memo"], ...state.expenses.map(x => [x.id, x.date ? `'${x.date}` : "", x.title, x.amount, x.currency, x.payer, x.method, x.memo])]);
-      if (kind === "info") return postTab("중요정보", [["id","cat","title","when","code","url","memo"], ...state.infos.map(x => [x.id, x.cat, x.title, x.when, x.code, x.url, x.memo])]);
-      if (kind === "check") return postTab("준비물", [["id","text","owner","done"], ...state.checks.map(x => [x.id, x.text, x.owner, x.done ? "Y" : "N"])]);
-      if (kind === "meta") return postTab("설정", [
-        ["항목", "값"],
-        ["실시간엔화", '=GOOGLEFINANCE("CURRENCY:JPYKRW")'],
-        ["멤버1", state.p1],
-        ["멤버2", state.p2],
-        ["일차수", state.dayCount],
-        ["배경이미지", state.bgImage || ""],
-        ["배경어둡기", state.bgDim],
-        ["카드불투명도", state.cardAlpha]
-      ]);
+      postChain = postChain.then(() => {
+        if (kind === "plan") return postTab("타임테이블", [["id","day","time","title","url","memo","cat","coords"], ...state.plans.map(x => [x.id, x.day, x.time ? `'${x.time}` : "", x.title, x.url, x.memo, x.cat || "장소", x.coords || ""])]);
+        if (kind === "stay") return postTab("확정숙소", [["id","name","days","url","coords","memo"], ...state.stays.map(x => [x.id, x.name, x.days, x.url, x.coords || "", x.memo])]);
+        if (kind === "wish") return postTab("가고싶은곳", [["id","cat","title","area","url","coords","memo","added","rating"], ...state.wishes.map(x => [x.id, x.cat, x.title, x.area, x.url, x.coords, x.memo, x.added ? "Y" : "N", x.rating || ""])]);
+        if (kind === "todo") return postTab("하고싶은일", [["id","text","who","memo","done"], ...state.todos.map(x => [x.id, x.text, x.who, x.memo, x.done ? "Y" : "N"])]);
+        if (kind === "exp") return postTab("지출", [["id","date","title","amount","currency","payer","method","memo"], ...state.expenses.map(x => [x.id, x.date ? `'${x.date}` : "", x.title, x.amount, x.currency, x.payer, x.method, x.memo])]);
+        if (kind === "info") return postTab("중요정보", [["id","cat","title","when","code","url","memo"], ...state.infos.map(x => [x.id, x.cat, x.title, x.when, x.code, x.url, x.memo])]);
+        if (kind === "check") return postTab("준비물", [["id","text","owner","done"], ...state.checks.map(x => [x.id, x.text, x.owner, x.done ? "Y" : "N"])]);
+        if (kind === "meta") return postTab("설정", [
+          ["항목", "값"],
+          ["실시간엔화", '=GOOGLEFINANCE("CURRENCY:JPYKRW")'],
+          ["멤버1", state.p1],
+          ["멤버2", state.p2],
+          ["일차수", state.dayCount],
+          ["배경이미지", state.bgImage || ""],
+          ["배경어둡기", state.bgDim],
+          ["카드불투명도", state.cardAlpha]
+        ]);
+      }).catch(() => {});
+      return postChain;
     }
 
     function renderRate() {
@@ -786,13 +792,13 @@
       box.innerHTML = "";
       state.stays.forEach(s => {
         const el = document.createElement("div");
-        el.className = "item stay-card";
+        el.className = `item stay-card ${s._loading ? "loading" : ""}`;
         el.innerHTML = `
           <div class="row nowrap">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <span class="badge stay">🏨 확정 숙소</span>
               ${s.days ? `<span class="badge gray">${esc(s.days)}</span>` : ""}
-              ${s.coords ? `<span class="badge ok">지도 핀 ✓</span>` : ""}
+              ${s._loading ? `<span class="badge">좌표 추출중...</span>` : (s.coords ? `<span class="badge ok">지도 핀 ✓</span>` : "")}
             </div>
             <button class="sm danger">삭제</button>
           </div>
@@ -800,9 +806,9 @@
           ${s.memo ? `<div class="sub">${esc(s.memo)}</div>` : ""}
           ${s.url ? `<a class="map-link" href="${esc(s.url)}" target="_blank" rel="noopener">구글 맵 열기 ↗</a>` : ""}
         `;
-        el.querySelector("button").onclick = async () => {
+        el.querySelector("button").onclick = () => {
           state.stays = state.stays.filter(x => x.id !== s.id);
-          saveLocal(); renderStays(); refreshMapIfOpen(); await pushTab("stay");
+          saveLocal(); renderStays(); refreshMapIfOpen(); pushTab("stay");
         };
         box.appendChild(el);
       });
@@ -829,13 +835,13 @@
       items.forEach(it => {
         const isFood = it.cat === "식당";
         const el = document.createElement("div");
-        el.className = "item";
+        el.className = `item ${it._loading ? "loading" : ""}`;
         el.innerHTML = `
           <div class="row nowrap">
             <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
               <span class="badge">${esc(it.time || "시간 미정")}</span>
               <span class="badge ${isFood ? "food" : "spot"}" data-act="cat" style="cursor:pointer;">${isFood ? "🍜 식당" : "🎡 장소"}</span>
-              ${it.coords ? `<span class="badge ok">지도 ✓</span>` : ""}
+              ${it._loading ? `<span class="badge">추출중...</span>` : (it.coords ? `<span class="badge ok">지도 ✓</span>` : "")}
             </div>
             <button class="sm danger" data-act="del">삭제</button>
           </div>
@@ -843,13 +849,13 @@
           ${it.memo ? `<div class="sub">${esc(it.memo)}</div>` : ""}
           ${it.url ? `<a class="map-link" href="${esc(it.url)}" target="_blank" rel="noopener">구글 맵 열기 ↗</a>` : ""}
         `;
-        el.querySelector('[data-act="cat"]').onclick = async () => {
+        el.querySelector('[data-act="cat"]').onclick = () => {
           it.cat = isFood ? "장소" : "식당";
-          saveLocal(); renderPlans(); refreshMapIfOpen(); await pushTab("plan");
+          saveLocal(); renderPlans(); refreshMapIfOpen(); pushTab("plan");
         };
-        el.querySelector('[data-act="del"]').onclick = async () => {
+        el.querySelector('[data-act="del"]').onclick = () => {
           state.plans = state.plans.filter(x => x.id !== it.id);
-          saveLocal(); renderPlans(); refreshMapIfOpen(); await pushTab("plan");
+          saveLocal(); renderPlans(); refreshMapIfOpen(); pushTab("plan");
         };
         list.appendChild(el);
       });
@@ -867,12 +873,13 @@
         const idx = state.wishes.findIndex(x => x.id === w.id);
         const isFood = w.cat === "식당";
         const el = document.createElement("div");
-        el.className = "item";
+        el.className = `item ${w._loading ? "loading" : ""}`;
         el.innerHTML = `
           <div class="row nowrap">
             <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
               <span class="badge ${isFood ? "food" : "spot"}">${isFood ? "🍜 식당" : "🎡 장소"}</span>
               ${w.area ? `<span class="badge gray">${esc(w.area)}</span>` : ""}
+              ${w._loading ? `<span class="badge">정보 추출중...</span>` : ""}
               ${w.added ? `<span class="badge ok">일정 반영됨</span>` : ""}
             </div>
             <div class="row nowrap" style="gap:4px;">
@@ -891,25 +898,25 @@
             <button class="sm primary" data-act="send">🗓️ 타임테이블로 보내기</button>
           </div>
         `;
-        el.querySelector('[data-act="rename"]').onclick = async () => {
+        el.querySelector('[data-act="rename"]').onclick = () => {
           const next = prompt("가게/장소 이름을 입력해줘", w.title);
           if (!next || !next.trim()) return;
           state.wishes[idx].title = next.trim();
-          saveLocal(); renderWishes(); refreshMapIfOpen(); await pushTab("wish");
+          saveLocal(); renderWishes(); refreshMapIfOpen(); pushTab("wish");
         };
-        el.querySelector('[data-act="rate"]').onclick = async () => {
+        el.querySelector('[data-act="rate"]').onclick = () => {
           const next = prompt("구글 맵 별점을 입력해줘 (예: 4.4)", w.rating || "");
           if (next === null) return;
           state.wishes[idx].rating = next.trim();
-          saveLocal(); renderWishes(); await pushTab("wish");
+          saveLocal(); renderWishes(); pushTab("wish");
         };
-        el.querySelector('[data-act="toggle"]').onclick = async () => {
+        el.querySelector('[data-act="toggle"]').onclick = () => {
           state.wishes[idx].cat = isFood ? "장소" : "식당";
-          saveLocal(); renderWishes(); refreshMapIfOpen(); await pushTab("wish");
+          saveLocal(); renderWishes(); refreshMapIfOpen(); pushTab("wish");
         };
-        el.querySelector('[data-act="del"]').onclick = async () => {
+        el.querySelector('[data-act="del"]').onclick = () => {
           state.wishes.splice(idx, 1);
-          saveLocal(); renderWishes(); refreshMapIfOpen(); await pushTab("wish");
+          saveLocal(); renderWishes(); refreshMapIfOpen(); pushTab("wish");
         };
         el.querySelector('[data-act="send"]').onclick = () => openSendModal(idx);
         list.appendChild(el);
@@ -940,13 +947,13 @@
           <span class="badge gray">${esc(t.who)}</span>
           <button class="sm soft" style="padding:4px 8px;">✕</button>
         `;
-        row.onclick = async e => {
+        row.onclick = e => {
           if (e.target.tagName === "BUTTON") return;
-          t.done = !t.done; saveLocal(); renderTodos(); await pushTab("todo");
+          t.done = !t.done; saveLocal(); renderTodos(); pushTab("todo");
         };
-        row.querySelector("button").onclick = async () => {
+        row.querySelector("button").onclick = () => {
           state.todos = state.todos.filter(x => x.id !== t.id);
-          saveLocal(); renderTodos(); await pushTab("todo");
+          saveLocal(); renderTodos(); pushTab("todo");
         };
         list.appendChild(row);
       });
@@ -989,9 +996,9 @@
               <button class="sm danger">삭제</button>
             </div>
           `;
-          el.querySelector("button").onclick = async () => {
+          el.querySelector("button").onclick = () => {
             state.expenses = state.expenses.filter(x => x.id !== e.id);
-            saveLocal(); renderExpenses(); await pushTab("exp");
+            saveLocal(); renderExpenses(); pushTab("exp");
           };
           list.appendChild(el);
         });
@@ -1031,9 +1038,9 @@
         `;
         const cp = el.querySelector('[data-act="copy"]');
         if (cp) cp.onclick = () => { navigator.clipboard?.writeText(inf.code); cp.textContent = "복사됨 ✓"; setTimeout(() => cp.textContent = "예약번호 복사", 1400); };
-        el.querySelector('[data-act="del"]').onclick = async () => {
+        el.querySelector('[data-act="del"]').onclick = () => {
           state.infos = state.infos.filter(x => x.id !== inf.id);
-          saveLocal(); renderInfos(); await pushTab("info");
+          saveLocal(); renderInfos(); pushTab("info");
         };
         list.appendChild(el);
       });
@@ -1053,8 +1060,8 @@
           <span class="badge gray">${esc(c.owner)}</span>
           <button class="sm soft" style="padding:4px 8px;">✕</button>
         `;
-        row.onclick = async e => { if (e.target.tagName === "BUTTON") return; c.done = !c.done; saveLocal(); renderChecks(); await pushTab("check"); };
-        row.querySelector("button").onclick = async () => { state.checks = state.checks.filter(x => x.id !== c.id); saveLocal(); renderChecks(); await pushTab("check"); };
+        row.onclick = e => { if (e.target.tagName === "BUTTON") return; c.done = !c.done; saveLocal(); renderChecks(); pushTab("check"); };
+        row.querySelector("button").onclick = () => { state.checks = state.checks.filter(x => x.id !== c.id); saveLocal(); renderChecks(); pushTab("check"); };
         list.appendChild(row);
       });
     }
@@ -1094,7 +1101,6 @@
       return pts;
     }
 
-    // 한국어 구글 지도 타일 적용
     function initMap() {
       if (mapInst || !window.L) return;
       mapInst = L.map("mapCanvas").setView([35.6812, 139.7671], 11);
@@ -1226,58 +1232,86 @@
     bindToggle("#ePayerToggle", v => ePayer = v);
     bindToggle("#eMethodToggle", v => eMethod = v);
 
+    // 확정 숙소: 즉시 선등록 + 백그라운드 좌표/이름 추출
     $("btnToggleStayForm").onclick = () => $("stayForm").classList.toggle("hidden");
-    $("btnAddStay").onclick = async () => {
+    $("btnAddStay").onclick = () => {
       const raw = $("sInput").value.trim();
       if (!raw) return;
-      const btn = $("btnAddStay");
       const local = parsePlaceLocal(raw);
-      let name = local.title, url = local.url, coords = local.coords;
-      if (url && hasValidApi()) {
-        btn.disabled = true; btn.textContent = "숙소 좌표 추출 중...";
-        const srv = await resolveViaServer(url);
-        if (srv) {
-          if (!name || name === "구글 맵 장소") name = srv.title || name;
-          if (srv.coords) coords = srv.coords;
-        }
-        btn.disabled = false; btn.textContent = "확정 숙소 저장 (지도 자동 표시)";
-      }
-      state.stays.push({ id: uid(), name: name || raw, days: $("sDays").value.trim(), url, coords, memo: $("sMemo").value.trim() });
-      ["sInput","sDays","sMemo"].forEach(id => $(id).value = "");
+      const id = uid();
+      const needResolve = Boolean(local.url && hasValidApi());
+      const placeholderName = local.title || (needResolve ? "🔍 숙소 정보 불러오는 중..." : raw);
+
+      state.stays.push({
+        id, name: placeholderName, days: $("sDays").value.trim(),
+        url: local.url, coords: local.coords, memo: $("sMemo").value.trim(),
+        _loading: needResolve
+      });
+      ["sInput","sDays","sMemo"].forEach(i => $(i).value = "");
       $("stayForm").classList.add("hidden");
-      saveLocal(); renderStays(); await pushTab("stay");
+      saveLocal(); renderStays();
+
+      if (!needResolve) { pushTab("stay"); return; }
+
+      pendingJobs++;
+      setStatus("뒤에서 숙소 정보 추출 중...");
+      resolveViaServer(local.url).then(srv => {
+        const t = state.stays.find(x => x.id === id);
+        if (t) {
+          t._loading = false;
+          if (srv) {
+            if (t.name === placeholderName && (!local.title || local.title === "구글 맵 장소")) t.name = srv.title || raw;
+            if (srv.coords) t.coords = srv.coords;
+          } else if (t.name === "🔍 숙소 정보 불러오는 중...") {
+            t.name = "확정 숙소";
+          }
+          saveLocal(); renderStays(); refreshMapIfOpen();
+        }
+        return pushTab("stay");
+      }).finally(() => { pendingJobs = Math.max(0, pendingJobs - 1); });
     };
 
-    $("btnAddDay").onclick = async () => { state.dayCount += 1; state.activeDay = state.dayCount; saveLocal(); renderPlans(); await pushTab("meta"); };
-    $("btnAddPlan").onclick = async () => {
+    // 타임테이블: 즉시 선등록 + 백그라운드 추출
+    $("btnAddDay").onclick = () => { state.dayCount += 1; state.activeDay = state.dayCount; saveLocal(); renderPlans(); pushTab("meta"); };
+    $("btnAddPlan").onclick = () => {
       const titleInput = $("pTitle").value.trim();
       const rawUrl = $("pUrl").value.trim();
       if (!titleInput && !rawUrl) return;
-      const btn = $("btnAddPlan");
       const local = rawUrl ? parsePlaceLocal(rawUrl) : { title: titleInput, url: "", coords: "", guessedCat: parsePlaceLocal(titleInput).guessedCat };
-      let title = titleInput || local.title;
-      let url = local.url || rawUrl;
-      let coords = local.coords;
-      let guessedCat = local.guessedCat;
-
-      if (url && hasValidApi() && (!coords || !title)) {
-        btn.disabled = true; btn.textContent = "추출중";
-        const srv = await resolveViaServer(url);
-        if (srv) {
-          if (!title) title = srv.title || title;
-          if (srv.coords) coords = srv.coords;
-          if (srv.guessedCat) guessedCat = srv.guessedCat;
-        }
-        btn.disabled = false; btn.textContent = "추가";
-      }
+      const url = local.url || rawUrl;
+      const catMode = pCatMode;
+      const id = uid();
+      const needResolve = Boolean(url && hasValidApi() && (!local.coords || !titleInput));
+      const placeholderTitle = titleInput || local.title || (needResolve ? "🔍 장소 정보 불러오는 중..." : "구글 맵 장소");
 
       state.plans.push({
-        id: uid(), day: state.activeDay, time: $("pTime").value,
-        title: title || "구글 맵 장소", url, memo: $("pMemo").value.trim(),
-        cat: pCatMode === "auto" ? guessedCat : pCatMode, coords
+        id, day: state.activeDay, time: $("pTime").value,
+        title: placeholderTitle, url, memo: $("pMemo").value.trim(),
+        cat: catMode === "auto" ? local.guessedCat : catMode, coords: local.coords,
+        _loading: needResolve
       });
-      ["pTitle","pUrl","pMemo"].forEach(id => $(id).value = "");
-      saveLocal(); renderPlans(); await pushTab("plan");
+      ["pTitle","pUrl","pMemo"].forEach(i => $(i).value = "");
+      saveLocal(); renderPlans();
+
+      if (!needResolve) { pushTab("plan"); return; }
+
+      pendingJobs++;
+      setStatus("뒤에서 일정 좌표 추출 중...");
+      resolveViaServer(url).then(srv => {
+        const t = state.plans.find(x => x.id === id);
+        if (t) {
+          t._loading = false;
+          if (srv) {
+            if (!titleInput && t.title === placeholderTitle) t.title = srv.title || "구글 맵 장소";
+            if (srv.coords) t.coords = srv.coords;
+            if (catMode === "auto" && srv.guessedCat) t.cat = srv.guessedCat;
+          } else if (t.title === "🔍 장소 정보 불러오는 중...") {
+            t.title = "구글 맵 장소";
+          }
+          saveLocal(); renderPlans(); refreshMapIfOpen();
+        }
+        return pushTab("plan");
+      }).finally(() => { pendingJobs = Math.max(0, pendingJobs - 1); });
     };
 
     $("btnDayRoute").onclick = () => {
@@ -1303,37 +1337,52 @@
     $("btnFitMap").onclick = () => renderMap(true);
     $("btnExportCsv").onclick = exportMyMapsCsv;
 
-    $("btnAddWish").onclick = async () => {
+    // 가고 싶은 곳: 즉시 선등록 + 백그라운드 이름·좌표·별점 추출
+    $("btnAddWish").onclick = () => {
       const raw = $("wInput").value.trim();
       if (!raw) return;
-      const btn = $("btnAddWish");
       const local = parsePlaceLocal(raw);
-      let title = local.title, url = local.url, coords = local.coords, guessedCat = local.guessedCat, rating = "";
-
-      if (url && hasValidApi()) {
-        btn.disabled = true; btn.textContent = "조회중...";
-        setStatus("구글 맵 정보(이름·좌표·별점) 추출 중...");
-        const srv = await resolveViaServer(url);
-        if (srv) {
-          if (!title || title === "구글 맵 장소") title = srv.title || title;
-          if (srv.coords) coords = srv.coords;
-          if (srv.rating) rating = srv.rating;
-          if (srv.guessedCat) guessedCat = srv.guessedCat;
-        }
-        btn.disabled = false; btn.textContent = "저장";
-      }
+      const area = $("wArea").value.trim();
+      const memo = $("wMemo").value.trim();
+      const catMode = wCatMode;
+      const id = uid();
+      const needResolve = Boolean(local.url && hasValidApi());
+      const placeholderTitle = local.title || (needResolve ? "🔍 장소 정보 불러오는 중..." : "구글 맵 장소");
 
       state.wishes.unshift({
-        id: uid(), cat: wCatMode === "auto" ? guessedCat : wCatMode,
-        title: title || "구글 맵 장소", area: $("wArea").value.trim(),
-        url, coords, memo: $("wMemo").value.trim(), added: false, rating
+        id, cat: catMode === "auto" ? local.guessedCat : catMode,
+        title: placeholderTitle, area, url: local.url, coords: local.coords,
+        memo, added: false, rating: "", _loading: needResolve
       });
-      ["wInput","wArea","wMemo"].forEach(id => $(id).value = "");
-      saveLocal(); renderWishes(); await pushTab("wish");
+      ["wInput","wArea","wMemo"].forEach(i => $(i).value = "");
+      saveLocal(); renderWishes();
+
+      if (!needResolve) { pushTab("wish"); return; }
+
+      pendingJobs++;
+      setStatus("뒤에서 구글 맵 정보 추출 중...");
+      resolveViaServer(local.url).then(srv => {
+        const t = state.wishes.find(x => x.id === id);
+        if (t) {
+          t._loading = false;
+          if (srv) {
+            if (t.title === placeholderTitle && (!local.title || local.title === "구글 맵 장소")) {
+              t.title = srv.title || "구글 맵 장소";
+            }
+            if (srv.coords) t.coords = srv.coords;
+            if (srv.rating) t.rating = srv.rating;
+            if (catMode === "auto" && srv.guessedCat) t.cat = srv.guessedCat;
+          } else if (t.title === "🔍 장소 정보 불러오는 중...") {
+            t.title = "구글 맵 장소";
+          }
+          saveLocal(); renderWishes(); refreshMapIfOpen();
+        }
+        return pushTab("wish");
+      }).finally(() => { pendingJobs = Math.max(0, pendingJobs - 1); });
     };
 
     $("btnCloseSend").onclick = () => $("sendDayModal").classList.add("hidden");
-    $("btnConfirmSend").onclick = async () => {
+    $("btnConfirmSend").onclick = () => {
       if (sendWishIdx < 0) return;
       const w = state.wishes[sendWishIdx];
       const targetDay = Number($("sendDaySel").value);
@@ -1348,18 +1397,18 @@
       state.activeDay = targetDay;
       $("sendDayModal").classList.add("hidden");
       saveLocal(); renderAll(); switchTab("plan");
-      await pushTab("plan"); await pushTab("wish");
+      pushTab("plan"); pushTab("wish");
     };
 
-    $("btnAddTodo").onclick = async () => {
+    $("btnAddTodo").onclick = () => {
       const text = $("tText").value.trim();
       if (!text) return;
       state.todos.unshift({ id: uid(), text, who: $("tWho").value, memo: $("tMemo").value.trim(), done: false });
       $("tText").value = ""; $("tMemo").value = "";
-      saveLocal(); renderTodos(); await pushTab("todo");
+      saveLocal(); renderTodos(); pushTab("todo");
     };
 
-    $("btnAddExp").onclick = async () => {
+    $("btnAddExp").onclick = () => {
       const title = $("eTitle").value.trim(), amount = Number($("eAmount").value);
       if (!title || !amount) return;
       const d = new Date();
@@ -1367,26 +1416,26 @@
         id: uid(), date: `${d.getMonth()+1}/${d.getDate()}`, title, amount,
         currency: eCurr, payer: ePayer, method: eMethod, memo: $("eMemo").value.trim()
       });
-      ["eTitle","eAmount","eMemo"].forEach(id => $(id).value = "");
-      saveLocal(); renderExpenses(); await pushTab("exp");
+      ["eTitle","eAmount","eMemo"].forEach(i => $(i).value = "");
+      saveLocal(); renderExpenses(); pushTab("exp");
     };
 
-    $("btnAddInfo").onclick = async () => {
+    $("btnAddInfo").onclick = () => {
       const title = $("iTitle").value.trim();
       if (!title) return;
       state.infos.unshift({
         id: uid(), cat: $("iCat").value, title, when: $("iWhen").value.trim(),
         code: $("iCode").value.trim(), url: $("iUrl").value.trim(), memo: $("iMemo").value.trim()
       });
-      ["iTitle","iWhen","iCode","iUrl","iMemo"].forEach(id => $(id).value = "");
-      saveLocal(); renderInfos(); await pushTab("info");
+      ["iTitle","iWhen","iCode","iUrl","iMemo"].forEach(i => $(i).value = "");
+      saveLocal(); renderInfos(); pushTab("info");
     };
-    $("btnAddCheck").onclick = async () => {
+    $("btnAddCheck").onclick = () => {
       const text = $("cText").value.trim();
       if (!text) return;
       state.checks.push({ id: uid(), text, owner: $("cOwner").value, done: false });
       $("cText").value = "";
-      saveLocal(); renderChecks(); await pushTab("check");
+      saveLocal(); renderChecks(); pushTab("check");
     };
 
     $("btnSettings").onclick = () => {
@@ -1431,8 +1480,13 @@
       await pullAll();
     };
 
+    // 앱 잠깐 나갔다 와도 2분 이내거나 추출 작업 중이면 자동 새로고침 스킵
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") pullAll();
+      if (document.visibilityState === "visible") {
+        if (pendingJobs === 0 && Date.now() - lastPullAt > AUTO_PULL_COOLDOWN_MS) {
+          pullAll();
+        }
+      }
     });
 
     renderAll();
