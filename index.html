@@ -13,16 +13,18 @@
   <style>
     :root {
       --bg: #f4f5f7;
-      --surface: rgba(255, 255, 255, 0.86);
+      --surface-alpha: 0.86;
+      --surface: rgba(255, 255, 255, var(--surface-alpha));
       --surface-solid: #ffffff;
       --ink: #141518;
       --muted: #6c707a;
       --line: rgba(20, 21, 24, 0.09);
       --mine: #1f6feb;
-      --mine-soft: rgba(31, 111, 235, 0.11);
+      --mine-soft: rgba(31, 111, 235, 0.14);
       --friend: #d9467b;
-      --friend-soft: rgba(217, 70, 123, 0.11);
+      --friend-soft: rgba(217, 70, 123, 0.14);
       --custom-bg: none;
+      --bg-dim: 0.25;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
@@ -35,8 +37,17 @@
       background-attachment: fixed;
       min-height: 100dvh;
       padding: calc(14px + env(safe-area-inset-top)) 14px calc(32px + env(safe-area-inset-bottom));
+      position: relative;
     }
-    .wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: rgba(18, 20, 26, var(--bg-dim));
+      pointer-events: none;
+      z-index: 0;
+    }
+    .wrap { position: relative; z-index: 1; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
     .panel {
       background: var(--surface);
       backdrop-filter: blur(18px);
@@ -69,6 +80,7 @@
     }
     button:active { transform: scale(0.97); }
     button.dark { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button.warn { background: #b42318; color: #fff; border-color: #b42318; }
     button.icon { padding: 8px 10px; font-size: 15px; }
     .bar { display: flex; gap: 8px; }
     .bar > * { flex: 1; }
@@ -83,7 +95,7 @@
     }
     .cell.muted { opacity: 0.28; }
     .cell.today .num { background: var(--ink); color: #fff; }
-    .cell.sel { border-color: var(--ink); background: rgba(255,255,255,0.92); }
+    .cell.sel { border-color: var(--ink); background: rgba(255,255,255,0.85); }
     .num {
       width: 24px; height: 24px; border-radius: 999px;
       display: grid; place-items: center; font-size: 13px; font-weight: 700;
@@ -95,10 +107,11 @@
     .list { display: flex; flex-direction: column; gap: 8px; }
     .item {
       border-radius: 16px; padding: 12px; border: 1px solid var(--line);
-      background: var(--surface-solid); display: flex; flex-direction: column; gap: 6px;
+      background: rgba(255, 255, 255, calc(var(--surface-alpha) * 0.96));
+      display: flex; flex-direction: column; gap: 6px;
     }
-    .item.mine { background: var(--mine-soft); border-color: rgba(31, 111, 235, 0.22); }
-    .item.friend { background: var(--friend-soft); border-color: rgba(217, 70, 123, 0.22); }
+    .item.mine { background: var(--mine-soft); border-color: rgba(31, 111, 235, 0.24); }
+    .item.friend { background: var(--friend-soft); border-color: rgba(217, 70, 123, 0.24); }
     .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .tag { font-size: 11px; font-weight: 700; color: var(--muted); }
     .muted { font-size: 12px; color: var(--muted); }
@@ -114,12 +127,13 @@
       background: #fff; border-radius: 24px; padding: 18px;
       display: flex; flex-direction: column; gap: 12px;
     }
-    .field { display: flex; flex-direction: column; gap: 5px; }
-    .field label { font-size: 12px; font-weight: 700; color: var(--muted); }
-    .field input, .field select, .field textarea {
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+    .field label { font-size: 12px; font-weight: 700; color: var(--muted); display: flex; justify-content: space-between; }
+    .field input[type="text"], .field input[type="date"], .field select, .field textarea {
       width: 100%; border: 1px solid var(--line); border-radius: 12px;
       padding: 10px 12px; font-size: 14px; background: #f8f9fb;
     }
+    .field input[type="range"] { width: 100%; accent-color: var(--ink); }
     .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .seg button.active { background: var(--ink); color: #fff; border-color: var(--ink); }
     .hidden { display: none !important; }
@@ -135,7 +149,7 @@
         </div>
         <div style="min-width:0;">
           <h1 class="title">범죠캘린더</h1>
-          <div class="sub" id="syncStatus">연결 대기</div>
+          <div class="sub" id="syncStatus">자동 동기화 대기</div>
         </div>
       </div>
       <div class="actions">
@@ -176,14 +190,14 @@
         <button class="icon" data-close="addModal">✕</button>
       </div>
       <div class="field"><label>캘린더</label><select id="evCal"><option value="primary">내 캘린더</option></select></div>
-      <div class="field"><label>제목</label><input id="evTitle" placeholder="일정 제목" /></div>
+      <div class="field"><label>제목</label><input type="text" id="evTitle" placeholder="일정 제목" /></div>
       <div class="field"><label>날짜</label><input type="date" id="evDate" /></div>
       <div class="field"><label>메모</label><textarea id="evDesc" rows="2" placeholder="메모"></textarea></div>
       <button class="dark" id="btnSaveEv">저장</button>
     </div>
   </div>
 
-  <!-- 설정 모달 (사진 양방향 공유 + 연동 키) -->
+  <!-- 설정 모달 -->
   <div class="modal-backdrop hidden" id="settingsModal">
     <div class="modal">
       <div class="row">
@@ -196,8 +210,16 @@
       </div>
 
       <div id="roomPane">
-        <div class="field"><label>방 코드 (둘이 똑같이)</label><input id="roomCode" /></div>
+        <div class="field"><label>방 코드 (둘이 똑같이)</label><input type="text" id="roomCode" /></div>
         <div class="field"><label>배경 사진 (DB 공유)</label><input type="file" accept="image/*" id="bgInput" /></div>
+        <div class="field">
+          <label><span>배경 어둡기/투명도</span><span id="bgDimVal">25%</span></label>
+          <input type="range" id="bgDim" min="0" max="85" step="1" value="25" />
+        </div>
+        <div class="field">
+          <label><span>카드 불투명도 (비침 조절)</span><span id="cardAlphaVal">86%</span></label>
+          <input type="range" id="cardAlpha" min="55" max="100" step="1" value="86" />
+        </div>
         <div class="field"><label>내 프사 (DB 공유)</label><input type="file" accept="image/*" id="myAvInput" /></div>
         <div class="field"><label>친구 프사 (DB 공유)</label><input type="file" accept="image/*" id="frAvInput" /></div>
         <div class="bar" style="margin-top:8px;">
@@ -207,10 +229,10 @@
       </div>
 
       <div id="keyPane" class="hidden">
-        <div class="field"><label>Supabase URL</label><input id="sbUrl" /></div>
-        <div class="field"><label>Supabase Publishable Key</label><input id="sbKey" /></div>
-        <div class="field"><label>Google Client ID</label><input id="gClientId" /></div>
-        <div class="field"><label>친구 캘린더 ID</label><input id="friendCalId" placeholder="friend@gmail.com" /></div>
+        <div class="field"><label>Supabase URL</label><input type="text" id="sbUrl" /></div>
+        <div class="field"><label>Supabase Publishable Key</label><input type="text" id="sbKey" /></div>
+        <div class="field"><label>Google Client ID</label><input type="text" id="gClientId" /></div>
+        <div class="field"><label>친구 캘린더 ID</label><input type="text" id="friendCalId" placeholder="friend@gmail.com" /></div>
         <button class="dark" id="btnSaveKeys" style="width:100%;margin-top:8px;">키 저장</button>
       </div>
     </div>
@@ -225,11 +247,16 @@
       friendCalId: "",
       roomCode: "beomjo-01",
       bgImage: "",
+      bgDim: 25,
+      cardAlpha: 86,
       myAvatar: "",
       partnerAvatar: ""
     };
     let cfg = { ...defaults, ...JSON.parse(localStorage.getItem(STORAGE) || "{}") };
     let token = null;
+    let tokenExp = 0;
+    let isSyncing = false;
+    let lastAutoSync = 0;
     let curMonth = new Date();
     let selDate = ymd(new Date());
     let events = [];
@@ -242,8 +269,25 @@
       localStorage.setItem(STORAGE, JSON.stringify(cfg));
       renderChrome();
     }
+    function setAuthButtonNeedsReconnect(needed) {
+      const btn = document.getElementById("btnAuth");
+      btn.classList.toggle("warn", needed);
+      btn.classList.toggle("dark", !needed);
+      btn.textContent = needed ? "구글 재연결 필요" : "구글 연결";
+    }
+    function hasValidToken() {
+      return Boolean(token && Date.now() < tokenExp - 15000);
+    }
     function renderChrome() {
+      const dim = Number(cfg.bgDim ?? 25);
+      const alpha = Number(cfg.cardAlpha ?? 86) / 100;
       document.documentElement.style.setProperty("--custom-bg", cfg.bgImage ? `url("${cfg.bgImage}")` : "none");
+      document.documentElement.style.setProperty("--bg-dim", String(dim / 100));
+      document.documentElement.style.setProperty("--surface-alpha", String(alpha));
+      document.getElementById("bgDim").value = dim;
+      document.getElementById("cardAlpha").value = Math.round(alpha * 100);
+      document.getElementById("bgDimVal").textContent = `${dim}%`;
+      document.getElementById("cardAlphaVal").textContent = `${Math.round(alpha * 100)}%`;
       document.getElementById("avMine").innerHTML = cfg.myAvatar ? `<img src="${cfg.myAvatar}" />` : "A";
       document.getElementById("avFriend").innerHTML = cfg.partnerAvatar ? `<img src="${cfg.partnerAvatar}" />` : "B";
       ["roomCode","sbUrl","sbKey","gClientId","friendCalId"].forEach(k => {
@@ -279,6 +323,8 @@
       const { data: s } = await client.from("couple_settings").select("*").eq("room_code", cfg.roomCode).maybeSingle();
       if (s) {
         cfg.bgImage = s.bg_image ?? "";
+        cfg.bgDim = Number.isFinite(Number(s.bg_dim)) ? Number(s.bg_dim) : cfg.bgDim;
+        cfg.cardAlpha = Number.isFinite(Number(s.card_alpha)) ? Number(s.card_alpha) : cfg.cardAlpha;
         cfg.myAvatar = s.my_avatar ?? "";
         cfg.partnerAvatar = s.partner_avatar ?? "";
         saveLocal();
@@ -292,14 +338,28 @@
     async function pushRoom() {
       const client = sb();
       if (!client) return alert("Supabase 키를 먼저 확인해줘.");
-      const { error } = await client.from("couple_settings").upsert({
+      const payload = {
         room_code: cfg.roomCode,
         bg_image: cfg.bgImage || null,
+        bg_dim: Number(cfg.bgDim ?? 25),
+        card_alpha: Number(cfg.cardAlpha ?? 86),
         my_avatar: cfg.myAvatar || null,
         partner_avatar: cfg.partnerAvatar || null,
         updated_at: new Date().toISOString()
-      });
-      alert(error ? error.message : "저장 완료 (상대도 새로고침 시 반영)");
+      };
+      let { error } = await client.from("couple_settings").upsert(payload);
+      if (error && /bg_dim|card_alpha/i.test(error.message)) {
+        const fallback = {
+          room_code: payload.room_code,
+          bg_image: payload.bg_image,
+          my_avatar: payload.my_avatar,
+          partner_avatar: payload.partner_avatar,
+          updated_at: payload.updated_at
+        };
+        ({ error } = await client.from("couple_settings").upsert(fallback));
+        if (!error) return alert("사진 저장 완료 (DB에 bg_dim/card_alpha 컬럼이 없어 투명도는 내 기기에만 저장됨)");
+      }
+      alert(error ? error.message : "저장 완료 (상대도 열거나 새로고침 시 반영)");
     }
 
     function authGoogle() {
@@ -310,8 +370,10 @@
         callback: r => {
           if (r.error) return alert(r.error);
           token = r.access_token;
-          document.getElementById("syncStatus").textContent = "연결됨";
-          syncAll();
+          tokenExp = Date.now() + (Number(r.expires_in || 3600) * 1000);
+          setAuthButtonNeedsReconnect(false);
+          document.getElementById("syncStatus").textContent = "연결됨 · 동기화 중...";
+          syncAll({ force: true });
         }
       });
       tc.requestAccessToken({ prompt: "" });
@@ -323,27 +385,66 @@
       const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events?singleEvents=true&orderBy=startTime&timeMin=${encodeURIComponent(min)}&timeMax=${encodeURIComponent(max)}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      if (!res.ok) return [];
+      if (res.status === 401 || res.status === 403) return { unauthorized: true, items: [] };
+      if (!res.ok) return { unauthorized: false, items: [] };
       const j = await res.json();
-      return (j.items || []).map(it => ({
+      const items = (j.items || []).map(it => ({
         id: it.id, owner,
         title: it.summary || "(제목 없음)",
         desc: it.description || "",
         date: (it.start?.dateTime || it.start?.date || "").slice(0, 10)
       }));
+      return { unauthorized: false, items };
     }
 
-    async function syncAll() {
-      await pullRoom();
-      if (!token) return;
-      const mine = await fetchCal("primary", "mine");
-      const friend = cfg.friendCalId ? await fetchCal(cfg.friendCalId.trim(), "friend") : [];
-      events = [...mine, ...friend];
-      renderGrid(); renderList();
+    async function syncAll({ force = false, silent = false } = {}) {
+      if (isSyncing) return;
+      const now = Date.now();
+      if (!force && now - lastAutoSync < 15000) return;
+      isSyncing = true;
+      lastAutoSync = now;
+      const statusEl = document.getElementById("syncStatus");
+      if (!silent) statusEl.textContent = "동기화 중...";
+      try {
+        await pullRoom();
+        if (!hasValidToken()) {
+          if (token) {
+            token = null;
+            setAuthButtonNeedsReconnect(true);
+            statusEl.textContent = "세션 만료 · 재연결 필요";
+          } else {
+            statusEl.textContent = "방 동기화됨 · 구글 연결 대기";
+          }
+          renderGrid();
+          renderList();
+          return;
+        }
+        const mineRes = await fetchCal("primary", "mine");
+        if (mineRes.unauthorized) {
+          token = null;
+          tokenExp = 0;
+          setAuthButtonNeedsReconnect(true);
+          statusEl.textContent = "토큰 만료 · 재연결 필요";
+          return;
+        }
+        const friendRes = cfg.friendCalId
+          ? await fetchCal(cfg.friendCalId.trim(), "friend")
+          : { unauthorized: false, items: [] };
+        events = [...mineRes.items, ...friendRes.items];
+        const hhmm = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+        statusEl.textContent = `연결됨 · ${hhmm} 갱신`;
+        renderGrid();
+        renderList();
+      } finally {
+        isSyncing = false;
+      }
     }
 
     async function createEvent() {
-      if (!token) return alert("구글 연결을 먼저 해줘.");
+      if (!hasValidToken()) {
+        setAuthButtonNeedsReconnect(true);
+        return alert("구글 연결이 만료됐어. 다시 연결해줘.");
+      }
       const title = document.getElementById("evTitle").value.trim();
       const date = document.getElementById("evDate").value;
       const desc = document.getElementById("evDesc").value.trim();
@@ -354,11 +455,16 @@
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ summary: title, description: desc, start: { date }, end: { date } })
       });
+      if (res.status === 401 || res.status === 403) {
+        token = null;
+        setAuthButtonNeedsReconnect(true);
+        return alert("구글 권한이 만료됐어. 다시 연결해줘.");
+      }
       if (!res.ok) return alert("등록 실패");
       document.getElementById("evTitle").value = "";
       document.getElementById("evDesc").value = "";
       document.getElementById("addModal").classList.add("hidden");
-      await syncAll();
+      await syncAll({ force: true });
     }
 
     async function addComment(evId, text) {
@@ -413,7 +519,7 @@
           ${ev.desc ? `<div class="muted">${ev.desc}</div>` : ""}
           <div class="comments">${cmts.map(c => `<div class="cmt">${c.text} <span class="muted">${c.at}</span></div>`).join("")}</div>
           <div class="row">
-            <input placeholder="댓글" style="flex:1;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:#fff;" />
+            <input type="text" placeholder="댓글" style="flex:1;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:#fff;" />
             <button>등록</button>
           </div>
         `;
@@ -432,12 +538,14 @@
       document.getElementById("roomPane").classList.toggle("hidden", b.dataset.pane !== "roomPane");
       document.getElementById("keyPane").classList.toggle("hidden", b.dataset.pane !== "keyPane");
     });
-    document.getElementById("prevM").onclick = () => { curMonth.setMonth(curMonth.getMonth()-1); syncAll(); };
-    document.getElementById("nextM").onclick = () => { curMonth.setMonth(curMonth.getMonth()+1); syncAll(); };
+    document.getElementById("prevM").onclick = () => { curMonth.setMonth(curMonth.getMonth()-1); syncAll({ force: true }); };
+    document.getElementById("nextM").onclick = () => { curMonth.setMonth(curMonth.getMonth()+1); syncAll({ force: true }); };
     document.getElementById("btnAuth").onclick = authGoogle;
-    document.getElementById("btnSync").onclick = syncAll;
+    document.getElementById("btnSync").onclick = () => syncAll({ force: true });
     document.getElementById("btnSaveEv").onclick = createEvent;
     document.getElementById("bgInput").onchange = async e => { if (e.target.files[0]) { cfg.bgImage = await compress(e.target.files[0], 1080, 0.72); renderChrome(); } };
+    document.getElementById("bgDim").oninput = e => { cfg.bgDim = Number(e.target.value); saveLocal(); };
+    document.getElementById("cardAlpha").oninput = e => { cfg.cardAlpha = Number(e.target.value); saveLocal(); };
     document.getElementById("myAvInput").onchange = async e => { if (e.target.files[0]) { cfg.myAvatar = await compress(e.target.files[0], 240, 0.8); renderChrome(); } };
     document.getElementById("frAvInput").onchange = async e => { if (e.target.files[0]) { cfg.partnerAvatar = await compress(e.target.files[0], 240, 0.8); renderChrome(); } };
     document.getElementById("btnClearImg").onclick = () => { cfg.bgImage = ""; cfg.myAvatar = ""; cfg.partnerAvatar = ""; saveLocal(); };
@@ -449,9 +557,18 @@
       cfg.friendCalId = document.getElementById("friendCalId").value.trim();
       saveLocal();
       alert("저장 완료");
+      syncAll({ force: true });
     };
 
-    renderChrome(); renderGrid(); renderList(); pullRoom();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") syncAll({ silent: true });
+    });
+    window.addEventListener("pageshow", () => syncAll({ silent: true }));
+
+    renderChrome();
+    renderGrid();
+    renderList();
+    syncAll({ force: true, silent: true });
   </script>
 </body>
 </html>
