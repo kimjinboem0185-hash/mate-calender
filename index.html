@@ -3,517 +3,455 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#bfe7ff" />
+  <meta name="theme-color" content="#f5f5f7" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="메이트캘린더" />
-  <title>우리의 메이트 캘린더</title>
+  <meta name="apple-mobile-web-app-title" content="범죠캘린더" />
+  <title>범죠캘린더</title>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
-      --bg-sky: #dff3ff;
-      --bg-cream: #fff9f2;
-      --card: rgba(255, 255, 255, 0.92);
-      --ink: #35323b;
-      --muted: #7c7786;
-      --accent: #6bb9f0;
-      --accent-pink: #f4a4c0;
-      --mine: #d8f0ff;
-      --friend: #ffe4ee;
-      --border: #e6dff0;
+      --bg: #f4f5f7;
+      --surface: rgba(255, 255, 255, 0.86);
+      --surface-solid: #ffffff;
+      --ink: #141518;
+      --muted: #6c707a;
+      --line: rgba(20, 21, 24, 0.09);
+      --mine: #1f6feb;
+      --mine-soft: rgba(31, 111, 235, 0.11);
+      --friend: #d9467b;
+      --friend-soft: rgba(217, 70, 123, 0.11);
       --custom-bg: none;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", sans-serif;
       color: var(--ink);
-      background:
-        var(--custom-bg),
-        radial-gradient(circle at 15% 10%, #cceeff 0%, transparent 45%),
-        radial-gradient(circle at 85% 15%, #ffe6f0 0%, transparent 42%),
-        linear-gradient(180deg, var(--bg-sky) 0%, var(--bg-cream) 55%, #fff 100%);
+      background: var(--custom-bg), var(--bg);
       background-size: cover;
       background-position: center;
       background-attachment: fixed;
       min-height: 100dvh;
-      padding: env(safe-area-inset-top) 14px calc(28px + env(safe-area-inset-bottom));
+      padding: calc(14px + env(safe-area-inset-top)) 14px calc(32px + env(safe-area-inset-bottom));
     }
-    .app { max-width: 540px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-    .card {
-      background: var(--card);
-      backdrop-filter: blur(12px);
-      border: 2px solid var(--border);
-      border-radius: 26px;
+    .wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .panel {
+      background: var(--surface);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--line);
+      border-radius: 22px;
       padding: 16px;
-      box-shadow: 0 10px 28px rgba(96, 125, 168, 0.12);
     }
-    .hero {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      position: relative;
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .avatars { display: flex; align-items: center; }
+    .av {
+      width: 38px; height: 38px; border-radius: 999px; border: 2px solid #fff;
+      background: #e7e9ee; display: grid; place-items: center; font-size: 16px; overflow: hidden;
     }
-    .avatars { display: flex; align-items: center; gap: 8px; }
-    .avatar {
-      width: 48px; height: 48px; border-radius: 999px;
-      border: 3px solid #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.08);
-      background: #e9f6ff; display: grid; place-items: center;
-      font-size: 22px; overflow: hidden; flex-shrink: 0;
-    }
-    .avatar img { width: 100%; height: 100%; object-fit: cover; }
-    .title-wrap h1 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
-    .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .dday-pill {
-      background: #fff0f6; border: 1.5px solid #f8c6d8; color: #b84b73;
-      border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 800; white-space: nowrap;
-    }
-    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
-    button, input, select, textarea {
-      font: inherit; color: inherit;
-    }
+    .av + .av { margin-left: -10px; }
+    .av img { width: 100%; height: 100%; object-fit: cover; }
+    .title { font-size: 18px; font-weight: 800; letter-spacing: -0.03em; margin: 0; }
+    .sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .actions { display: flex; gap: 6px; flex-shrink: 0; }
+    button, input, select, textarea { font: inherit; color: inherit; }
     button {
-      border: 1.5px solid var(--border); background: #fff;
-      border-radius: 16px; padding: 9px 12px; font-size: 13px; font-weight: 700;
-      cursor: pointer; transition: transform 0.08s ease;
+      border: 1px solid var(--line);
+      background: var(--surface-solid);
+      border-radius: 13px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
     }
     button:active { transform: scale(0.97); }
-    button.primary {
-      background: linear-gradient(135deg, #7cc6fa, #f6b3cb);
-      color: #fff; border: none; text-shadow: 0 1px 2px rgba(0,0,0,0.12);
+    button.dark { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button.icon { padding: 8px 10px; font-size: 15px; }
+    .bar { display: flex; gap: 8px; }
+    .bar > * { flex: 1; }
+    .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .cal-head h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+    .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+    .dow { font-size: 11px; color: var(--muted); font-weight: 600; padding: 4px 0; }
+    .cell {
+      min-height: 54px; border-radius: 14px; padding: 6px 4px;
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      cursor: pointer; border: 1px solid transparent;
     }
-    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-    .tab.active { background: #e8f5ff; border-color: #7cc6fa; color: #1f6fa8; }
-    .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-    .cal-head h2 { margin: 0; font-size: 16px; }
-    .grid-7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; }
-    .dow { font-size: 11px; color: var(--muted); font-weight: 700; padding-bottom: 4px; }
-    .day {
-      min-height: 58px; border-radius: 16px; padding: 5px 4px;
-      background: rgba(255,255,255,0.72); border: 1.5px solid transparent;
-      display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;
+    .cell.muted { opacity: 0.28; }
+    .cell.today .num { background: var(--ink); color: #fff; }
+    .cell.sel { border-color: var(--ink); background: rgba(255,255,255,0.92); }
+    .num {
+      width: 24px; height: 24px; border-radius: 999px;
+      display: grid; place-items: center; font-size: 13px; font-weight: 700;
     }
-    .day.muted { opacity: 0.35; }
-    .day.today { border-color: #6bb9f0; background: #eef9ff; }
-    .day.selected { border-color: #ef8cb0; background: #fff2f7; }
-    .day-num { font-size: 12px; font-weight: 800; }
-    .dots { display: flex; gap: 2px; flex-wrap: wrap; justify-content: center; max-width: 100%; }
-    .dot { width: 7px; height: 7px; border-radius: 999px; }
-    .dot.mine { background: #4da6e8; }
-    .dot.friend { background: #ee7ca6; }
-    .sticker-mini { font-size: 11px; line-height: 1; }
-    .event-list { display: flex; flex-direction: column; gap: 8px; }
-    .event-item {
-      border-radius: 18px; padding: 12px; border: 1.5px solid var(--border);
-      background: #fff; display: flex; flex-direction: column; gap: 6px;
+    .dots { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; }
+    .dot { width: 6px; height: 6px; border-radius: 999px; }
+    .dot.mine { background: var(--mine); }
+    .dot.friend { background: var(--friend); }
+    .list { display: flex; flex-direction: column; gap: 8px; }
+    .item {
+      border-radius: 16px; padding: 12px; border: 1px solid var(--line);
+      background: var(--surface-solid); display: flex; flex-direction: column; gap: 6px;
     }
-    .event-item.mine { background: var(--mine); border-color: #b7e0fc; }
-    .event-item.friend { background: var(--friend); border-color: #fbc6d9; }
+    .item.mine { background: var(--mine-soft); border-color: rgba(31, 111, 235, 0.22); }
+    .item.friend { background: var(--friend-soft); border-color: rgba(217, 70, 123, 0.22); }
     .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .badge { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.85); }
-    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+    .tag { font-size: 11px; font-weight: 700; color: var(--muted); }
+    .muted { font-size: 12px; color: var(--muted); }
+    .comments { display: flex; flex-direction: column; gap: 4px; }
+    .cmt { font-size: 12px; background: rgba(255,255,255,0.85); padding: 6px 9px; border-radius: 10px; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(10, 12, 16, 0.42);
+      backdrop-filter: blur(6px); display: flex; align-items: flex-end; justify-content: center;
+      padding: 12px; z-index: 50;
+    }
+    .modal {
+      width: 100%; max-width: 520px; max-height: 88dvh; overflow: auto;
+      background: #fff; border-radius: 24px; padding: 18px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
     .field label { font-size: 12px; font-weight: 700; color: var(--muted); }
     .field input, .field select, .field textarea {
-      width: 100%; border: 1.5px solid var(--border); border-radius: 14px;
-      padding: 10px 12px; background: #fff; font-size: 14px;
+      width: 100%; border: 1px solid var(--line); border-radius: 12px;
+      padding: 10px 12px; font-size: 14px; background: #f8f9fb;
     }
-    .comments { display: flex; flex-direction: column; gap: 5px; margin-top: 4px; }
-    .comment { font-size: 12px; background: rgba(255,255,255,0.85); padding: 6px 10px; border-radius: 12px; }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .seg button.active { background: var(--ink); color: #fff; border-color: var(--ink); }
     .hidden { display: none !important; }
-    .status { font-size: 12px; color: var(--muted); word-break: break-all; }
   </style>
 </head>
 <body>
-  <div class="app">
-    <section class="card hero">
-      <div class="avatars">
-        <div class="avatar" id="myAvatarBox">🐣</div>
-        <div class="avatar" id="partnerAvatarBox">🐾</div>
-        <div class="title-wrap">
-          <h1 id="roomTitle">우리의 메이트 캘린더</h1>
-          <div class="sub" id="authStatus">구글 로그인 전 · 로컬/DB 확인 중</div>
+  <div class="wrap">
+    <header class="panel top">
+      <div class="brand">
+        <div class="avatars">
+          <div class="av" id="avMine">A</div>
+          <div class="av" id="avFriend">B</div>
+        </div>
+        <div style="min-width:0;">
+          <h1 class="title">범죠캘린더</h1>
+          <div class="sub" id="syncStatus">연결 대기</div>
         </div>
       </div>
-      <div class="dday-pill" id="ddayBadge">D-Day</div>
-    </section>
+      <div class="actions">
+        <button class="icon" id="btnSync" title="새로고침">↻</button>
+        <button class="icon" id="btnSettings" title="설정">⚙</button>
+      </div>
+    </header>
 
-    <section class="card toolbar">
-      <button class="primary" id="btnGoogleLogin">구글 캘린더 연결</button>
-      <button id="btnSync">새로고침</button>
-      <button id="btnOpenAdd">+ 일정 추가</button>
-    </section>
-
-    <div class="tabs">
-      <button class="tab active" data-tab="cal">달력</button>
-      <button class="tab" data-tab="room">방/사진 설정</button>
-      <button class="tab" data-tab="api">연동 키</button>
+    <div class="bar">
+      <button class="dark" id="btnAuth">구글 연결</button>
+      <button id="btnAdd">+ 일정 추가</button>
     </div>
 
-    <!-- 달력 탭 -->
-    <section class="card" id="tab-cal">
+    <section class="panel">
       <div class="cal-head">
-        <button id="prevMonth">◀</button>
-        <h2 id="monthLabel">2026년 12월</h2>
-        <button id="nextMonth">▶</button>
+        <button class="icon" id="prevM">‹</button>
+        <h2 id="monthTitle"></h2>
+        <button class="icon" id="nextM">›</button>
       </div>
-      <div class="grid-7" id="dowRow"></div>
-      <div class="grid-7" id="calGrid" style="margin-top:4px;"></div>
-
-      <hr style="border:none;border-top:1.5px dashed var(--border);margin:14px 0;" />
-      <div class="row" style="margin-bottom:8px;">
-        <strong id="selectedDateLabel">선택한 날짜 일정</strong>
-        <span class="status" id="eventCount">0개</span>
-      </div>
-      <div class="event-list" id="eventList"></div>
+      <div class="grid" id="dow"></div>
+      <div class="grid" id="days" style="margin-top:4px;"></div>
     </section>
 
-    <!-- 일정 추가 폼 -->
-    <section class="card hidden" id="addCard">
-      <div class="row" style="margin-bottom:8px;">
-        <strong>새 일정 등록 (구글 캘린더 + 스티커/댓글)</strong>
-        <button id="btnCloseAdd">닫기</button>
+    <section class="panel">
+      <div class="row" style="margin-bottom:10px;">
+        <strong id="selLabel" style="font-size:14px;"></strong>
+        <span class="muted" id="selCount">0</span>
       </div>
-      <div class="field">
-        <label>대상 캘린더</label>
-        <select id="evCalendarId">
-          <option value="primary">내 구글 캘린더 (primary)</option>
-        </select>
-      </div>
-      <div class="field"><label>제목</label><input id="evTitle" placeholder="예: 스터디 / 라멘 / 굿즈 투어" /></div>
-      <div class="field"><label>날짜</label><input type="date" id="evDate" /></div>
-      <div class="field"><label>스티커 이모지</label><input id="evSticker" value="✨" maxlength="4" /></div>
-      <div class="field"><label>메모</label><textarea id="evDesc" rows="2" placeholder="장소나 메모"></textarea></div>
-      <button class="primary" id="btnSaveEvent" style="width:100%;">저장하기</button>
-    </section>
-
-    <!-- 방/사진 커스텀 탭 -->
-    <section class="card hidden" id="tab-room">
-      <div class="field"><label>방 코드 (친구와 동일하게)</label><input id="roomCode" value="mate-room-01" /></div>
-      <div class="field"><label>기념/목표 이름</label><input id="ddayTitle" value="우정 목표 D-Day" /></div>
-      <div class="field"><label>목표 날짜</label><input type="date" id="ddayDate" value="2027-02-14" /></div>
-      <div class="field"><label>배경 사진 업로드</label><input type="file" accept="image/*" id="bgFile" /></div>
-      <div class="field"><label>내 프로필 사진</label><input type="file" accept="image/*" id="myAvatarFile" /></div>
-      <div class="field"><label>친구 프로필 사진</label><input type="file" accept="image/*" id="partnerAvatarFile" /></div>
-      <div class="toolbar">
-        <button class="primary" id="btnSaveRoom">방 설정 저장 (Supabase)</button>
-        <button id="btnResetPhotos">사진 초기화</button>
-      </div>
-    </section>
-
-    <!-- 연동 키 탭 -->
-    <section class="card hidden" id="tab-api">
-      <div class="field"><label>Supabase Project URL</label><input id="sbUrl" value="https://nfipnquuyzjoojqwrwvh.supabase.co" /></div>
-      <div class="field"><label>Supabase Publishable Key</label><input id="sbKey" value="sb_publishable_gOLjfzeWeiJKePRr3C8igA_KRG3djfB" /></div>
-      <div class="field"><label>Google Client ID</label><input id="gClientId" value="652582477602-jekkcj8fq617nik6nhrrfc7q6ebdn3l4.apps.googleusercontent.com" /></div>
-      <div class="field"><label>친구 캘린더 ID (공유받은 이메일/ID, 선택)</label><input id="friendCalId" placeholder="friend@gmail.com" /></div>
-      <button class="primary" id="btnSaveApi">키 저장</button>
-      <p class="status">주의: Google Cloud Console의 '승인된 자바스크립트 원본'에 이 앱을 올릴 <code>https://아이디.github.io</code> 주소가 들어가 있어야 로그인이 돼.</p>
+      <div class="list" id="list"></div>
     </section>
   </div>
 
+  <!-- 일정 추가 모달 -->
+  <div class="modal-backdrop hidden" id="addModal">
+    <div class="modal">
+      <div class="row">
+        <strong>일정 추가</strong>
+        <button class="icon" data-close="addModal">✕</button>
+      </div>
+      <div class="field"><label>캘린더</label><select id="evCal"><option value="primary">내 캘린더</option></select></div>
+      <div class="field"><label>제목</label><input id="evTitle" placeholder="일정 제목" /></div>
+      <div class="field"><label>날짜</label><input type="date" id="evDate" /></div>
+      <div class="field"><label>메모</label><textarea id="evDesc" rows="2" placeholder="메모"></textarea></div>
+      <button class="dark" id="btnSaveEv">저장</button>
+    </div>
+  </div>
+
+  <!-- 설정 모달 (사진 양방향 공유 + 연동 키) -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal">
+      <div class="row">
+        <strong>설정</strong>
+        <button class="icon" data-close="settingsModal">✕</button>
+      </div>
+      <div class="seg">
+        <button class="active" data-pane="roomPane">방·배경 (공유)</button>
+        <button data-pane="keyPane">연동 키</button>
+      </div>
+
+      <div id="roomPane">
+        <div class="field"><label>방 코드 (둘이 똑같이)</label><input id="roomCode" /></div>
+        <div class="field"><label>배경 사진 (DB 공유)</label><input type="file" accept="image/*" id="bgInput" /></div>
+        <div class="field"><label>내 프사 (DB 공유)</label><input type="file" accept="image/*" id="myAvInput" /></div>
+        <div class="field"><label>친구 프사 (DB 공유)</label><input type="file" accept="image/*" id="frAvInput" /></div>
+        <div class="bar" style="margin-top:8px;">
+          <button class="dark" id="btnSaveRoom">방·사진 저장</button>
+          <button id="btnClearImg">사진 초기화</button>
+        </div>
+      </div>
+
+      <div id="keyPane" class="hidden">
+        <div class="field"><label>Supabase URL</label><input id="sbUrl" /></div>
+        <div class="field"><label>Supabase Publishable Key</label><input id="sbKey" /></div>
+        <div class="field"><label>Google Client ID</label><input id="gClientId" /></div>
+        <div class="field"><label>친구 캘린더 ID</label><input id="friendCalId" placeholder="friend@gmail.com" /></div>
+        <button class="dark" id="btnSaveKeys" style="width:100%;margin-top:8px;">키 저장</button>
+      </div>
+    </div>
+  </div>
+
   <script>
-    const LS_KEY = "mate_cal_config_v1";
-    const defaultCfg = {
+    const STORAGE = "beomjo_cal_v1";
+    const defaults = {
       sbUrl: "https://nfipnquuyzjoojqwrwvh.supabase.co",
       sbKey: "sb_publishable_gOLjfzeWeiJKePRr3C8igA_KRG3djfB",
       gClientId: "652582477602-jekkcj8fq617nik6nhrrfc7q6ebdn3l4.apps.googleusercontent.com",
       friendCalId: "",
-      roomCode: "mate-room-01",
-      ddayTitle: "우정 목표 D-Day",
-      ddayDate: "2027-02-14",
+      roomCode: "beomjo-01",
       bgImage: "",
       myAvatar: "",
       partnerAvatar: ""
     };
-    let cfg = { ...defaultCfg, ...JSON.parse(localStorage.getItem(LS_KEY) || "{}") };
-    let accessToken = null;
-    let currentMonth = new Date();
-    let selectedDate = toYMD(new Date());
+    let cfg = { ...defaults, ...JSON.parse(localStorage.getItem(STORAGE) || "{}") };
+    let token = null;
+    let curMonth = new Date();
+    let selDate = ymd(new Date());
     let events = [];
-    let extrasMap = {};
+    let extras = {};
 
-    function toYMD(d) {
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, "0");
-      const day = String(d.getDate()).padStart(2, "0");
-      return `${y}-${m}-${day}`;
+    function ymd(d) {
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
     }
-
-    function saveCfg() {
-      localStorage.setItem(LS_KEY, JSON.stringify(cfg));
-      applyVisuals();
+    function saveLocal() {
+      localStorage.setItem(STORAGE, JSON.stringify(cfg));
+      renderChrome();
     }
-
-    function applyVisuals() {
+    function renderChrome() {
       document.documentElement.style.setProperty("--custom-bg", cfg.bgImage ? `url("${cfg.bgImage}")` : "none");
-      document.getElementById("myAvatarBox").innerHTML = cfg.myAvatar ? `<img src="${cfg.myAvatar}" />` : "🐣";
-      document.getElementById("partnerAvatarBox").innerHTML = cfg.partnerAvatar ? `<img src="${cfg.partnerAvatar}" />` : "🐾";
-      const diff = Math.ceil((new Date(cfg.ddayDate + "T00:00:00") - new Date(toYMD(new Date()) + "T00:00:00")) / 86400000);
-      const label = diff === 0 ? "D-DAY" : diff > 0 ? `D-${diff}` : `D+${Math.abs(diff)}`;
-      document.getElementById("ddayBadge").textContent = `${cfg.ddayTitle || "D-Day"} ${label}`;
-      ["roomCode","ddayTitle","ddayDate","sbUrl","sbKey","gClientId","friendCalId"].forEach(k => {
+      document.getElementById("avMine").innerHTML = cfg.myAvatar ? `<img src="${cfg.myAvatar}" />` : "A";
+      document.getElementById("avFriend").innerHTML = cfg.partnerAvatar ? `<img src="${cfg.partnerAvatar}" />` : "B";
+      ["roomCode","sbUrl","sbKey","gClientId","friendCalId"].forEach(k => {
         const el = document.getElementById(k);
         if (el) el.value = cfg[k] || "";
       });
     }
-
-    function compressImage(file, maxW = 900, quality = 0.72) {
-      return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => {
+    function sb() {
+      if (!cfg.sbUrl || !cfg.sbKey || !window.supabase) return null;
+      return window.supabase.createClient(cfg.sbUrl.replace(/\/rest\/v1\/?$/, ""), cfg.sbKey);
+    }
+    function compress(file, maxW, q) {
+      return new Promise(res => {
+        const r = new FileReader();
+        r.onload = () => {
           const img = new Image();
           img.onload = () => {
-            const scale = Math.min(1, maxW / img.width);
+            const s = Math.min(1, maxW / img.width);
             const c = document.createElement("canvas");
-            c.width = img.width * scale;
-            c.height = img.height * scale;
+            c.width = img.width * s; c.height = img.height * s;
             c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-            resolve(c.toDataURL("image/jpeg", quality));
+            res(c.toDataURL("image/jpeg", q));
           };
-          img.src = reader.result;
+          img.src = r.result;
         };
-        reader.readAsDataURL(file);
+        r.readAsDataURL(file);
       });
     }
 
-    function getSb() {
-      if (!cfg.sbUrl || !cfg.sbKey || !window.supabase) return null;
-      return window.supabase.createClient(cfg.sbUrl, cfg.sbKey);
-    }
-
-    async function loadRoomFromSb() {
-      const sb = getSb();
-      if (!sb) return;
-      const { data: s } = await sb.from("couple_settings").select("*").eq("room_code", cfg.roomCode).maybeSingle();
+    async function pullRoom() {
+      const client = sb();
+      if (!client) return;
+      const { data: s } = await client.from("couple_settings").select("*").eq("room_code", cfg.roomCode).maybeSingle();
       if (s) {
-        cfg = {
-          ...cfg,
-          bgImage: s.bg_image ?? cfg.bgImage,
-          myAvatar: s.my_avatar ?? cfg.myAvatar,
-          partnerAvatar: s.partner_avatar ?? cfg.partnerAvatar,
-          ddayTitle: s.dday_title ?? cfg.ddayTitle,
-          ddayDate: s.dday_date ?? cfg.ddayDate
-        };
-        saveCfg();
+        cfg.bgImage = s.bg_image ?? "";
+        cfg.myAvatar = s.my_avatar ?? "";
+        cfg.partnerAvatar = s.partner_avatar ?? "";
+        saveLocal();
       }
-      const { data: ex } = await sb.from("event_extras").select("*").eq("room_code", cfg.roomCode);
-      extrasMap = {};
-      (ex || []).forEach(row => { extrasMap[row.google_event_id] = row; });
-      renderCalendar();
-      renderEvents();
+      const { data: ex } = await client.from("event_extras").select("*").eq("room_code", cfg.roomCode);
+      extras = {};
+      (ex || []).forEach(r => { extras[r.google_event_id] = r; });
+      renderGrid(); renderList();
     }
 
-    async function saveRoomToSb() {
-      const sb = getSb();
-      if (!sb) return alert("Supabase 설정을 확인해줘.");
-      const { error } = await sb.from("couple_settings").upsert({
+    async function pushRoom() {
+      const client = sb();
+      if (!client) return alert("Supabase 키를 먼저 확인해줘.");
+      const { error } = await client.from("couple_settings").upsert({
         room_code: cfg.roomCode,
         bg_image: cfg.bgImage || null,
         my_avatar: cfg.myAvatar || null,
         partner_avatar: cfg.partnerAvatar || null,
-        dday_title: cfg.ddayTitle,
-        dday_date: cfg.ddayDate,
         updated_at: new Date().toISOString()
       });
-      alert(error ? "저장 실패: " + error.message : "방/사진 설정이 DB에 저장됐어!");
+      alert(error ? error.message : "저장 완료 (상대도 새로고침 시 반영)");
     }
 
-    function loginGoogle() {
-      if (!window.google?.accounts?.oauth2) return alert("Google 스크립트 로딩 중이야. 잠시 후 다시 눌러줘.");
-      const tokenClient = google.accounts.oauth2.initTokenClient({
+    function authGoogle() {
+      if (!window.google?.accounts?.oauth2) return alert("Google 스크립트 로딩 중이야.");
+      const tc = google.accounts.oauth2.initTokenClient({
         client_id: cfg.gClientId,
         scope: "https://www.googleapis.com/auth/calendar",
-        callback: (resp) => {
-          if (resp.error) return alert("로그인 오류: " + resp.error);
-          accessToken = resp.access_token;
-          document.getElementById("authStatus").textContent = "구글 캘린더 연결됨 ✓";
-          fetchGoogleEvents();
+        callback: r => {
+          if (r.error) return alert(r.error);
+          token = r.access_token;
+          document.getElementById("syncStatus").textContent = "연결됨";
+          syncAll();
         }
       });
-      tokenClient.requestAccessToken({ prompt: "" });
+      tc.requestAccessToken({ prompt: "" });
     }
 
     async function fetchCal(calId, owner) {
-      const start = new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1).toISOString();
-      const end = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 2, 0).toISOString();
-      const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events?singleEvents=true&orderBy=startTime&timeMin=${encodeURIComponent(start)}&timeMax=${encodeURIComponent(end)}`;
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+      const min = new Date(curMonth.getFullYear(), curMonth.getMonth()-1, 1).toISOString();
+      const max = new Date(curMonth.getFullYear(), curMonth.getMonth()+2, 0).toISOString();
+      const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events?singleEvents=true&orderBy=startTime&timeMin=${encodeURIComponent(min)}&timeMax=${encodeURIComponent(max)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
       if (!res.ok) return [];
-      const json = await res.json();
-      return (json.items || []).map(it => ({
-        id: it.id,
-        calId,
-        owner,
-        summary: it.summary || "(제목 없음)",
-        description: it.description || "",
+      const j = await res.json();
+      return (j.items || []).map(it => ({
+        id: it.id, owner,
+        title: it.summary || "(제목 없음)",
+        desc: it.description || "",
         date: (it.start?.dateTime || it.start?.date || "").slice(0, 10)
       }));
     }
 
-    async function fetchGoogleEvents() {
-      await loadRoomFromSb();
-      if (!accessToken) return;
+    async function syncAll() {
+      await pullRoom();
+      if (!token) return;
       const mine = await fetchCal("primary", "mine");
       const friend = cfg.friendCalId ? await fetchCal(cfg.friendCalId.trim(), "friend") : [];
       events = [...mine, ...friend];
-      renderCalendar();
-      renderEvents();
+      renderGrid(); renderList();
     }
 
-    async function createGoogleEvent() {
-      if (!accessToken) return alert("먼저 '구글 캘린더 연결'을 눌러줘!");
+    async function createEvent() {
+      if (!token) return alert("구글 연결을 먼저 해줘.");
       const title = document.getElementById("evTitle").value.trim();
       const date = document.getElementById("evDate").value;
-      const sticker = document.getElementById("evSticker").value.trim() || "✨";
       const desc = document.getElementById("evDesc").value.trim();
-      const calId = document.getElementById("evCalendarId").value;
-      if (!title || !date) return alert("제목과 날짜를 입력해줘.");
-
+      const calId = document.getElementById("evCal").value;
+      if (!title || !date) return;
       const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          summary: `${sticker} ${title}`,
-          description: desc,
-          start: { date },
-          end: { date }
-        })
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ summary: title, description: desc, start: { date }, end: { date } })
       });
-      if (!res.ok) return alert("구글 캘린더 등록 실패 (공유 권한 확인 필요)");
-      const created = await res.json();
-
-      const sb = getSb();
-      if (sb) {
-        await sb.from("event_extras").insert({
-          room_code: cfg.roomCode,
-          google_event_id: created.id,
-          sticker_emoji: sticker,
-          comments: []
-        });
-      }
+      if (!res.ok) return alert("등록 실패");
       document.getElementById("evTitle").value = "";
       document.getElementById("evDesc").value = "";
-      document.getElementById("addCard").classList.add("hidden");
-      await fetchGoogleEvents();
+      document.getElementById("addModal").classList.add("hidden");
+      await syncAll();
     }
 
-    async function addComment(eventId, text) {
-      const sb = getSb();
-      if (!sb || !text.trim()) return;
-      const prev = extrasMap[eventId]?.comments || [];
+    async function addComment(evId, text) {
+      const client = sb();
+      if (!client || !text.trim()) return;
+      const prev = extras[evId]?.comments || [];
       const next = [...prev, { text: text.trim(), at: new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) }];
-      await sb.from("event_extras").upsert({
-        room_code: cfg.roomCode,
-        google_event_id: eventId,
-        comments: next,
-        updated_at: new Date().toISOString()
+      await client.from("event_extras").upsert({
+        room_code: cfg.roomCode, google_event_id: evId, comments: next, updated_at: new Date().toISOString()
       }, { onConflict: "google_event_id" });
-      await loadRoomFromSb();
+      await pullRoom();
     }
 
-    function renderCalendar() {
-      const dows = ["일","월","화","수","목","금","토"];
-      document.getElementById("dowRow").innerHTML = dows.map(d => `<div class="dow">${d}</div>`).join("");
-      const y = currentMonth.getFullYear(), m = currentMonth.getMonth();
-      document.getElementById("monthLabel").textContent = `${y}년 ${m + 1}월`;
-      const firstDay = new Date(y, m, 1).getDay();
-      const lastDate = new Date(y, m + 1, 0).getDate();
-      const todayStr = toYMD(new Date());
-      const grid = document.getElementById("calGrid");
-      grid.innerHTML = "";
-
-      for (let i = 0; i < firstDay; i++) {
-        const div = document.createElement("div");
-        div.className = "day muted";
-        grid.appendChild(div);
-      }
-      for (let d = 1; d <= lastDate; d++) {
-        const ymd = `${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
-        const dayEvs = events.filter(e => e.date === ymd);
-        const div = document.createElement("div");
-        div.className = `day ${ymd === todayStr ? "today" : ""} ${ymd === selectedDate ? "selected" : ""}`;
+    function renderGrid() {
+      document.getElementById("dow").innerHTML = ["일","월","화","수","목","금","토"].map(d => `<div class="dow">${d}</div>`).join("");
+      const y = curMonth.getFullYear(), m = curMonth.getMonth();
+      document.getElementById("monthTitle").textContent = `${y}.${String(m+1).padStart(2,"0")}`;
+      const first = new Date(y, m, 1).getDay();
+      const last = new Date(y, m+1, 0).getDate();
+      const today = ymd(new Date());
+      const box = document.getElementById("days");
+      box.innerHTML = "";
+      for (let i=0; i<first; i++) box.insertAdjacentHTML("beforeend", `<div class="cell muted"></div>`);
+      for (let d=1; d<=last; d++) {
+        const key = `${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+        const dayEvs = events.filter(e => e.date === key);
         const dots = dayEvs.slice(0, 4).map(e => `<span class="dot ${e.owner}"></span>`).join("");
-        const sticker = extrasMap[dayEvs[0]?.id]?.sticker_emoji || "";
-        div.innerHTML = `<span class="day-num">${d}</span><span class="sticker-mini">${sticker}</span><div class="dots">${dots}</div>`;
-        div.onclick = () => { selectedDate = ymd; renderCalendar(); renderEvents(); };
-        grid.appendChild(div);
+        const el = document.createElement("div");
+        el.className = `cell ${key===today?"today":""} ${key===selDate?"sel":""}`;
+        el.innerHTML = `<span class="num">${d}</span><div class="dots">${dots}</div>`;
+        el.onclick = () => { selDate = key; renderGrid(); renderList(); };
+        box.appendChild(el);
       }
     }
 
-    function renderEvents() {
-      const list = document.getElementById("eventList");
-      const dayEvs = events.filter(e => e.date === selectedDate);
-      document.getElementById("selectedDateLabel").textContent = `${selectedDate} 일정`;
-      document.getElementById("eventCount").textContent = `${dayEvs.length}개`;
+    function renderList() {
+      const dayEvs = events.filter(e => e.date === selDate);
+      document.getElementById("selLabel").textContent = selDate;
+      document.getElementById("selCount").textContent = `${dayEvs.length}`;
+      const list = document.getElementById("list");
       if (!dayEvs.length) {
-        list.innerHTML = `<div class="status">이 날은 일정이 없어. 구글 연결 후 새로고침하거나 일정을 추가해 봐!</div>`;
+        list.innerHTML = `<div class="muted">일정 없음</div>`;
         return;
       }
       list.innerHTML = "";
       dayEvs.forEach(ev => {
-        const ex = extrasMap[ev.id] || { comments: [] };
-        const div = document.createElement("div");
-        div.className = `event-item ${ev.owner}`;
-        div.innerHTML = `
+        const cmts = extras[ev.id]?.comments || [];
+        const el = document.createElement("div");
+        el.className = `item ${ev.owner}`;
+        el.innerHTML = `
+          <div class="row"><strong>${ev.title}</strong><span class="tag">${ev.owner==="mine"?"나":"친구"}</span></div>
+          ${ev.desc ? `<div class="muted">${ev.desc}</div>` : ""}
+          <div class="comments">${cmts.map(c => `<div class="cmt">${c.text} <span class="muted">${c.at}</span></div>`).join("")}</div>
           <div class="row">
-            <strong>${ev.summary}</strong>
-            <span class="badge">${ev.owner === "mine" ? "내 일정" : "친구 일정"}</span>
-          </div>
-          ${ev.description ? `<div class="status">${ev.description}</div>` : ""}
-          <div class="comments">
-            ${(ex.comments || []).map(c => `<div class="comment">💬 ${c.text} <span class="status">(${c.at})</span></div>`).join("")}
-          </div>
-          <div class="row" style="margin-top:4px;">
-            <input placeholder="댓글 남기기..." style="flex:1;padding:7px 10px;border-radius:12px;border:1.5px solid var(--border);background:#fff;" />
+            <input placeholder="댓글" style="flex:1;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:#fff;" />
             <button>등록</button>
           </div>
         `;
-        const input = div.querySelector("input");
-        const btn = div.querySelector("button");
-        btn.onclick = () => addComment(ev.id, input.value);
-        list.appendChild(div);
+        const inp = el.querySelector("input");
+        el.querySelector("button").onclick = () => addComment(ev.id, inp.value);
+        list.appendChild(el);
       });
     }
 
-    // 이벤트 바인딩
-    document.querySelectorAll(".tab").forEach(t => {
-      t.onclick = () => {
-        document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
-        t.classList.add("active");
-        ["cal","room","api"].forEach(id => document.getElementById("tab-" + id).classList.toggle("hidden", id !== t.dataset.tab));
-      };
+    document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => document.getElementById(b.dataset.close).classList.add("hidden"));
+    document.getElementById("btnSettings").onclick = () => document.getElementById("settingsModal").classList.remove("hidden");
+    document.getElementById("btnAdd").onclick = () => { document.getElementById("evDate").value = selDate; document.getElementById("addModal").classList.remove("hidden"); };
+    document.querySelectorAll(".seg button").forEach(b => b.onclick = () => {
+      document.querySelectorAll(".seg button").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      document.getElementById("roomPane").classList.toggle("hidden", b.dataset.pane !== "roomPane");
+      document.getElementById("keyPane").classList.toggle("hidden", b.dataset.pane !== "keyPane");
     });
-    document.getElementById("prevMonth").onclick = () => { currentMonth.setMonth(currentMonth.getMonth()-1); fetchGoogleEvents(); };
-    document.getElementById("nextMonth").onclick = () => { currentMonth.setMonth(currentMonth.getMonth()+1); fetchGoogleEvents(); };
-    document.getElementById("btnGoogleLogin").onclick = loginGoogle;
-    document.getElementById("btnSync").onclick = fetchGoogleEvents;
-    document.getElementById("btnOpenAdd").onclick = () => { document.getElementById("evDate").value = selectedDate; document.getElementById("addCard").classList.remove("hidden"); };
-    document.getElementById("btnCloseAdd").onclick = () => document.getElementById("addCard").classList.add("hidden");
-    document.getElementById("btnSaveEvent").onclick = createGoogleEvent;
-
-    document.getElementById("bgFile").onchange = async (e) => { if (e.target.files[0]) { cfg.bgImage = await compressImage(e.target.files[0], 1080, 0.7); saveCfg(); } };
-    document.getElementById("myAvatarFile").onchange = async (e) => { if (e.target.files[0]) { cfg.myAvatar = await compressImage(e.target.files[0], 240, 0.8); saveCfg(); } };
-    document.getElementById("partnerAvatarFile").onchange = async (e) => { if (e.target.files[0]) { cfg.partnerAvatar = await compressImage(e.target.files[0], 240, 0.8); saveCfg(); } };
-    document.getElementById("btnResetPhotos").onclick = () => { cfg.bgImage = ""; cfg.myAvatar = ""; cfg.partnerAvatar = ""; saveCfg(); };
-    document.getElementById("btnSaveRoom").onclick = async () => {
-      cfg.roomCode = document.getElementById("roomCode").value.trim() || "mate-room-01";
-      cfg.ddayTitle = document.getElementById("ddayTitle").value.trim();
-      cfg.ddayDate = document.getElementById("ddayDate").value;
-      saveCfg();
-      await saveRoomToSb();
-    };
-    document.getElementById("btnSaveApi").onclick = () => {
-      cfg.sbUrl = document.getElementById("sbUrl").value.trim().replace(/\/rest\/v1\/?$/, "");
+    document.getElementById("prevM").onclick = () => { curMonth.setMonth(curMonth.getMonth()-1); syncAll(); };
+    document.getElementById("nextM").onclick = () => { curMonth.setMonth(curMonth.getMonth()+1); syncAll(); };
+    document.getElementById("btnAuth").onclick = authGoogle;
+    document.getElementById("btnSync").onclick = syncAll;
+    document.getElementById("btnSaveEv").onclick = createEvent;
+    document.getElementById("bgInput").onchange = async e => { if (e.target.files[0]) { cfg.bgImage = await compress(e.target.files[0], 1080, 0.72); renderChrome(); } };
+    document.getElementById("myAvInput").onchange = async e => { if (e.target.files[0]) { cfg.myAvatar = await compress(e.target.files[0], 240, 0.8); renderChrome(); } };
+    document.getElementById("frAvInput").onchange = async e => { if (e.target.files[0]) { cfg.partnerAvatar = await compress(e.target.files[0], 240, 0.8); renderChrome(); } };
+    document.getElementById("btnClearImg").onclick = () => { cfg.bgImage = ""; cfg.myAvatar = ""; cfg.partnerAvatar = ""; saveLocal(); };
+    document.getElementById("btnSaveRoom").onclick = async () => { cfg.roomCode = document.getElementById("roomCode").value.trim() || "beomjo-01"; saveLocal(); await pushRoom(); };
+    document.getElementById("btnSaveKeys").onclick = () => {
+      cfg.sbUrl = document.getElementById("sbUrl").value.trim();
       cfg.sbKey = document.getElementById("sbKey").value.trim();
       cfg.gClientId = document.getElementById("gClientId").value.trim();
       cfg.friendCalId = document.getElementById("friendCalId").value.trim();
-      saveCfg();
-      alert("연동 키 저장 완료!");
+      saveLocal();
+      alert("저장 완료");
     };
 
-    applyVisuals();
-    renderCalendar();
-    renderEvents();
-    loadRoomFromSb();
+    renderChrome(); renderGrid(); renderList(); pullRoom();
   </script>
 </body>
 </html>
