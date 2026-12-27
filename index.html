@@ -8,38 +8,49 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="범죠 일본 침공" />
   <title>범죠 일본 침공 🇯🇵</title>
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     :root {
       --bg: #f6f7f9;
-      --card: #ffffff;
+      --custom-bg: none;
+      --bg-dim: 0.22;
+      --card-alpha: 0.90;
+      --card: rgba(255, 255, 255, var(--card-alpha));
       --ink: #111318;
       --muted: #667085;
-      --line: #e6e8ee;
-      --accent: #155eef;
-      --accent-soft: #eef4ff;
-      --food: #e11d48;
-      --food-soft: #fff1f2;
-      --spot: #0284c7;
-      --spot-soft: #f0f9ff;
-      --ok: #067647;
-      --ok-soft: #ecfdf3;
+      --line: rgba(17, 19, 24, 0.09);
+      --accent: #155eef; --accent-soft: #eef4ff;
+      --food: #e11d48; --food-soft: #fff1f2;
+      --spot: #0284c7; --spot-soft: #f0f9ff;
+      --stay: #7c3aed; --stay-soft: #f5f3ff;
+      --ok: #067647; --ok-soft: #ecfdf3;
+      --star: #b45309; --star-soft: #fef3c7;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", "Pretendard", sans-serif;
-      background: var(--bg);
+      background: var(--custom-bg), var(--bg);
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
       color: var(--ink);
-      padding: calc(12px + env(safe-area-inset-top)) 12px calc(86px + env(safe-area-inset-bottom));
+      min-height: 100dvh;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", "Pretendard", sans-serif;
+      padding: calc(12px + env(safe-area-inset-top)) 12px calc(88px + env(safe-area-inset-bottom));
+      position: relative;
     }
-    .wrap { max-width: 600px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    body::before {
+      content: ""; position: fixed; inset: 0;
+      background: rgba(14, 17, 24, var(--bg-dim));
+      pointer-events: none; z-index: 0;
+    }
+    .wrap { position: relative; z-index: 1; max-width: 600px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
     .card {
       background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 20px;
-      padding: 15px;
-      box-shadow: 0 2px 10px rgba(17, 19, 24, 0.03);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--line); border-radius: 20px; padding: 15px;
+      box-shadow: 0 2px 12px rgba(17,19,24,.06);
     }
     .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .nowrap { flex-wrap: nowrap; }
@@ -50,104 +61,83 @@
     .sub { font-size: 12px; color: var(--muted); }
     .sub.ok { color: var(--ok); font-weight: 600; }
     .sub.err { color: #b42318; font-weight: 600; }
-
-    button, input, select, textarea {
-      font: inherit; color: inherit;
-      border: 1px solid var(--line); border-radius: 12px;
-      padding: 9px 11px; background: #fff;
-    }
-    input, select, textarea { width: 100%; font-size: 14px; background: #fafbfc; }
+    button, input, select, textarea { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 9px 11px; background: rgba(255,255,255,0.94); }
+    input, select, textarea { width: 100%; font-size: 14px; background: rgba(250,251,252,0.95); }
+    input[type="range"] { padding: 0; border: none; background: transparent; accent-color: var(--ink); }
     input:focus, select:focus, textarea:focus { outline: none; border-color: var(--ink); background: #fff; }
     button { font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
     button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.55; cursor: wait; }
     button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
-    button.accent { background: var(--accent); color: #fff; border-color: var(--accent); }
-    button.soft { background: #f2f4f7; border-color: transparent; }
+    button.soft { background: rgba(242,244,247,0.92); border-color: transparent; }
     button.sm { padding: 6px 9px; font-size: 12px; border-radius: 10px; }
     button.danger { color: #b42318; background: #fef3f2; border-color: #fecdca; }
-
-    .rate-pill {
-      display: inline-flex; align-items: center; gap: 6px;
-      background: #111318; color: #fff; border: none;
-      padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 700;
-    }
+    .rate-pill { display: inline-flex; align-items: center; gap: 6px; background: #111318; color: #fff; border: none; padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; }
     .pill-group { display: flex; gap: 6px; }
-    .pill-group button { flex: 1; background: #f4f6f9; border-color: var(--line); color: var(--muted); }
+    .pill-group button { flex: 1; background: rgba(244,246,249,0.92); border-color: var(--line); color: var(--muted); }
     .pill-group button.active { background: var(--ink); color: #fff; border-color: var(--ink); }
-
     .tabs-scroll { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
     .tabs-scroll::-webkit-scrollbar { display: none; }
-    .day-tab { background: #f4f6f9; border-color: transparent; color: var(--muted); }
+    .day-tab { background: rgba(244,246,249,0.92); border-color: transparent; color: var(--muted); }
     .day-tab.active { background: var(--ink); color: #fff; }
-
     .item {
       border: 1px solid var(--line); border-radius: 16px; padding: 12px;
-      background: #fcfcfd; display: flex; flex-direction: column; gap: 6px;
+      background: rgba(255, 255, 255, calc(var(--card-alpha) * 0.98));
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      display: flex; flex-direction: column; gap: 6px;
     }
-    .badge {
-      display: inline-flex; align-items: center; gap: 4px;
-      font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
-      background: var(--accent-soft); color: var(--accent);
-    }
+    .stay-card { border-color: rgba(124, 58, 237, 0.28); background: rgba(245, 243, 255, 0.92); }
+    .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
     .badge.food { background: var(--food-soft); color: var(--food); }
     .badge.spot { background: var(--spot-soft); color: var(--spot); }
+    .badge.stay { background: var(--stay-soft); color: var(--stay); }
     .badge.ok { background: var(--ok-soft); color: var(--ok); }
     .badge.gray { background: #f2f4f7; color: #344054; }
-
-    .summary-box {
-      background: linear-gradient(135deg, #111318 0%, #232a3b 100%);
-      color: #fff; border-radius: 16px; padding: 14px;
-      display: flex; flex-direction: column; gap: 8px;
-    }
-    .summary-box .sub { color: rgba(255,255,255,0.72); }
+    .badge.star { background: var(--star-soft); color: var(--star); cursor: pointer; }
+    .summary-box { background: linear-gradient(135deg, rgba(17,19,24,0.92) 0%, rgba(35,42,59,0.92) 100%); backdrop-filter: blur(14px); color: #fff; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+    .summary-box .sub { color: rgba(255,255,255,.72); }
     .big-num { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
-
     .check-row {
-      display: flex; align-items: center; gap: 10px; padding: 10px 12px;
-      border: 1px solid var(--line); border-radius: 14px; background: #fff; cursor: pointer;
+      display: flex; align-items: center; gap: 10px; padding: 11px 12px;
+      border: 1px solid var(--line); border-radius: 14px;
+      background: rgba(255,255,255,var(--card-alpha)); backdrop-filter: blur(12px); cursor: pointer;
     }
-    .check-row.done { opacity: 0.55; background: #f9fafb; }
+    .check-row.done { opacity: .58; }
     .check-row.done .chk-txt { text-decoration: line-through; }
-    .chk-box {
-      width: 20px; height: 20px; border-radius: 6px; border: 2px solid #cbd5e1;
-      display: grid; place-items: center; font-size: 12px; font-weight: 800; flex-shrink: 0;
-    }
+    .chk-box { width: 20px; height: 20px; border-radius: 6px; border: 2px solid #cbd5e1; display: grid; place-items: center; font-size: 12px; font-weight: 800; flex-shrink: 0; }
     .check-row.done .chk-box { background: var(--ink); border-color: var(--ink); color: #fff; }
-
     a.map-link { font-size: 12px; font-weight: 700; color: var(--accent); text-decoration: none; }
 
-    .bottom-nav {
-      position: fixed; left: 0; right: 0; bottom: 0;
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-      border-top: 1px solid var(--line);
-      padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
-      z-index: 40;
+    /* 지도 전용 스타일 */
+    #mapCanvas { width: 100%; height: 390px; border-radius: 16px; border: 1px solid var(--line); z-index: 1; }
+    .map-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+    .mf-btn {
+      display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px;
+      border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: rgba(255,255,255,0.85); color: var(--muted); border: 1px solid var(--line);
     }
-    .bottom-nav-inner {
-      max-width: 600px; margin: 0 auto;
-      display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+    .mf-btn.on { color: #fff; border-color: transparent; }
+    .mf-btn.on[data-k="stay"] { background: #7c3aed; }
+    .mf-btn.on[data-k="plan_food"] { background: #dc2626; }
+    .mf-btn.on[data-k="plan_spot"] { background: #1d4ed8; }
+    .mf-btn.on[data-k="wish_food"] { background: #f43f5e; }
+    .mf-btn.on[data-k="wish_spot"] { background: #0ea5e9; }
+    .pin-dot {
+      width: 28px; height: 28px; border-radius: 999px;
+      display: grid; place-items: center; font-size: 14px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.32); border: 2.5px solid #fff;
     }
-    .nav-btn {
-      border: none; background: transparent; padding: 6px 2px; border-radius: 12px;
-      display: flex; flex-direction: column; align-items: center; gap: 2px;
-      font-size: 11px; font-weight: 700; color: var(--muted);
-    }
-    .nav-btn span.ic { font-size: 18px; line-height: 1.1; }
-    .nav-btn.active { color: var(--ink); background: #eef2f6; }
+    .pin-dot.wish-style { border: 2.5px dashed #fff; opacity: 0.92; }
 
-    .modal-bg {
-      position: fixed; inset: 0; background: rgba(10, 12, 18, 0.45);
-      backdrop-filter: blur(5px); display: flex; align-items: flex-end; justify-content: center;
-      padding: 12px; z-index: 60;
-    }
-    .modal {
-      width: 100%; max-width: 560px; max-height: 88dvh; overflow: auto;
-      background: #fff; border-radius: 24px; padding: 18px;
-      display: flex; flex-direction: column; gap: 12px;
-    }
+    .bottom-nav { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,.93); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid var(--line); padding: 7px 6px calc(7px + env(safe-area-inset-bottom)); z-index: 40; }
+    .bottom-nav-inner { max-width: 600px; margin: 0 auto; display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+    .nav-btn { border: none; background: transparent; padding: 6px 1px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; font-weight: 700; color: var(--muted); }
+    .nav-btn span.ic { font-size: 17px; line-height: 1.1; }
+    .nav-btn.active { color: var(--ink); background: #eef2f6; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(10,12,18,.45); backdrop-filter: blur(5px); display: flex; align-items: flex-end; justify-content: center; padding: 12px; z-index: 60; }
+    .modal { width: 100%; max-width: 560px; max-height: 88dvh; overflow: auto; background: #fff; border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
     .field { display: flex; flex-direction: column; gap: 5px; }
-    .field label { font-size: 12px; font-weight: 700; color: var(--muted); }
+    .field label { font-size: 12px; font-weight: 700; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -158,12 +148,11 @@
       <div class="row nowrap">
         <div style="min-width:0;">
           <h1 class="title">범죠 일본 침공 🇯🇵</h1>
-          <div class="sub" id="syncStatus">구글 미연결 (로컬 저장 중)</div>
+          <div class="sub" id="syncStatus">시트 연결 중...</div>
         </div>
         <div class="row nowrap" style="gap:6px;">
-          <button class="sm accent" id="btnAuth">구글 연결</button>
-          <button class="sm" id="btnPull" title="시트에서 새로고침">↻</button>
-          <button class="sm" id="btnSettings" title="설정">⚙</button>
+          <button class="sm soft" id="btnPull">↻ 새로고침</button>
+          <button class="sm" id="btnSettings" title="배경화면 및 설정">⚙</button>
         </div>
       </div>
 
@@ -172,26 +161,37 @@
           <span>💴 100엔 ≈ <span id="rate100View">930</span>원</span>
           <span style="opacity:.7;">계산기 ▾</span>
         </button>
-        <span class="sub" id="rateSource">실시간 환율</span>
+        <span class="sub" id="rateSource">환율 불러오는 중</span>
       </div>
 
-      <!-- 퀵 엔화 계산기 -->
       <div id="calcBox" class="hidden" style="background:#f4f6fa;padding:10px;border-radius:14px;">
         <div class="grid2">
-          <div class="field">
-            <label>엔화 (JPY)</label>
-            <input type="number" id="calcJpy" placeholder="예: 1500" inputmode="decimal" />
-          </div>
-          <div class="field">
-            <label>원화 (KRW)</label>
-            <input type="number" id="calcKrw" placeholder="자동 계산" inputmode="decimal" />
-          </div>
+          <div class="field"><label>엔화 (JPY)</label><input type="number" id="calcJpy" placeholder="예: 1500" inputmode="decimal" /></div>
+          <div class="field"><label>원화 (KRW)</label><input type="number" id="calcKrw" placeholder="자동 계산" inputmode="decimal" /></div>
         </div>
       </div>
     </header>
 
-    <!-- 1. 타임테이블 탭 -->
+    <!-- 1. 타임테이블 + 확정 숙소 -->
     <main id="view-plan" class="stack">
+      <!-- 확정 숙소 등록 칸 -->
+      <section class="card stack">
+        <div class="row nowrap">
+          <strong>🏨 확정 숙소</strong>
+          <button class="sm soft" id="btnToggleStayForm">+ 숙소 등록</button>
+        </div>
+        <div id="stayForm" class="stack hidden">
+          <input id="sInput" placeholder="숙소 이름 또는 구글 맵 링크 붙여넣기" />
+          <div class="grid2">
+            <input id="sDays" placeholder="일정 (예: Day 1~3 / 2박)" />
+            <input id="sMemo" placeholder="메모 (예: 체크인 15시, 난바역 3분)" />
+          </div>
+          <button class="primary" id="btnAddStay">확정 숙소 저장 (지도 자동 표시)</button>
+        </div>
+        <div class="stack" id="stayList"></div>
+      </section>
+
+      <!-- 일차별 타임테이블 -->
       <section class="card stack">
         <div class="row nowrap">
           <div class="tabs-scroll" id="dayTabs" style="flex:1;"></div>
@@ -199,25 +199,67 @@
         </div>
         <div class="grid2">
           <input id="pTime" type="time" />
-          <input id="pTitle" placeholder="일정 / 장소명" />
+          <input id="pTitle" placeholder="일정 / 장소명 (비우면 링크에서 추출)" />
         </div>
-        <input id="pUrl" placeholder="구글 맵 링크 (선택)" />
+        <div class="grid2">
+          <input id="pUrl" placeholder="구글 맵 링크 (지도 핀용)" />
+          <div class="pill-group" id="pCatToggle">
+            <button data-cat="auto" class="active">✨ 자동</button>
+            <button data-cat="식당">🍜 식당</button>
+            <button data-cat="장소">🎡 장소</button>
+          </div>
+        </div>
         <div class="row nowrap">
           <input id="pMemo" placeholder="메모 (예: 오픈런, 예약 18시)" />
           <button class="primary" id="btnAddPlan">추가</button>
+        </div>
+        <div class="row">
+          <span class="sub" id="dayCountLabel">Day 1 일정</span>
+          <button class="sm soft" id="btnDayRoute">🗺️ 이날 동선 구글맵 열기</button>
         </div>
       </section>
       <section class="stack" id="planList"></section>
     </main>
 
-    <!-- 2. 가고 싶은 곳 (위시리스트) 탭 -->
+    <!-- 2. 통합 지도 & 구글맵 내보내기 -->
+    <main id="view-map" class="stack hidden">
+      <section class="card stack">
+        <div class="row nowrap">
+          <strong>🗺️ 일본 침공 지도</strong>
+          <div class="row nowrap" style="gap:5px;">
+            <button class="sm soft" id="btnFitMap">전체 보기</button>
+            <button class="sm primary" id="btnExportCsv">📥 구글맵 CSV</button>
+          </div>
+        </div>
+        <div class="map-filters" id="mapFilters">
+          <button class="mf-btn on" data-k="stay">🏨 확정 숙소 (<span id="cnt-stay">0</span>)</button>
+          <button class="mf-btn on" data-k="plan_food">🍜 일정·식당 (<span id="cnt-plan_food">0</span>)</button>
+          <button class="mf-btn on" data-k="plan_spot">🚩 일정·장소 (<span id="cnt-plan_spot">0</span>)</button>
+          <button class="mf-btn on" data-k="wish_food">🍽️ 후보·식당 (<span id="cnt-wish_food">0</span>)</button>
+          <button class="mf-btn on" data-k="wish_spot">📌 후보·장소 (<span id="cnt-wish_spot">0</span>)</button>
+        </div>
+        <div id="mapCanvas"></div>
+        <div class="sub" id="mapHint">구글 맵 링크를 넣어 등록한 장소들이 자동으로 핀 찍혀! (점선 테두리 = 가고 싶은 곳 후보)</div>
+      </section>
+
+      <section class="card stack">
+        <strong style="font-size:14px;">📍 구글 맵(My Maps)에 한 번에 옮기는 법</strong>
+        <div class="sub" style="line-height:1.55;">
+          1) 위 <b>📥 구글맵 CSV</b>를 받거나, 우리 구글 시트의 <b>[지도내보내기]</b> 탭을 그대로 써.<br/>
+          2) PC에서 <b>mymaps.google.com</b> → 새 지도 만들기 → <b>가져오기</b> → CSV 또는 구글 시트 선택.<br/>
+          3) 위치 열은 <b>위도 / 경도</b>, 제목은 <b>이름</b>, 스타일은 <b>카테고리별 분류</b>로 두면 폰 구글맵(저장됨 → 지도)에서 바로 떠!
+        </div>
+      </section>
+    </main>
+
+    <!-- 3. 가고 싶은 곳 -->
     <main id="view-wish" class="stack hidden">
       <section class="card stack">
         <div class="row">
           <strong>가고 싶은 곳 모아두기</strong>
-          <span class="sub">링크 붙여넣으면 이름·카테고리 자동 분류</span>
+          <span class="sub">단축링크 붙여넣으면 이름·좌표·별점 자동 추출</span>
         </div>
-        <textarea id="wInput" rows="2" placeholder="구글 맵 링크나 장소명을 붙여넣어 (예: 이치란 라멘 https://maps.app.goo.gl/...)"></textarea>
+        <textarea id="wInput" rows="2" placeholder="구글 맵 링크(maps.app.goo.gl/...)나 장소명을 붙여넣어"></textarea>
         <div class="grid2">
           <input id="wArea" placeholder="지역/역 (예: 신주쿠, 난바)" />
           <div class="pill-group" id="wCatToggle">
@@ -231,17 +273,41 @@
           <button class="primary" id="btnAddWish">저장</button>
         </div>
       </section>
-
       <div class="pill-group" id="wishFilter">
         <button data-f="전체" class="active">전체</button>
         <button data-f="식당">🍜 식당</button>
         <button data-f="장소">🎡 장소</button>
       </div>
-
       <section class="stack" id="wishList"></section>
     </main>
 
-    <!-- 3. 지출 & 정산 탭 -->
+    <!-- 4. 하고 싶은 일 (버킷리스트 체크리스트) -->
+    <main id="view-todo" class="stack hidden">
+      <section class="card stack">
+        <div class="row">
+          <strong>✨ 일본에서 하고 싶은 일</strong>
+          <span class="sub" id="todoProgress">0 / 0 달성</span>
+        </div>
+        <input id="tText" placeholder="하고 싶은 일 편하게 적기 (예: 편의점 푸딩 5종 도장깨기, 돈키호테 털기)" />
+        <div class="row nowrap">
+          <input id="tMemo" placeholder="간단 메모 (선택)" />
+          <select id="tWho" style="width:92px;flex-shrink:0;">
+            <option value="같이">같이</option>
+            <option value="범">범</option>
+            <option value="죠">죠</option>
+          </select>
+          <button class="primary" id="btnAddTodo">추가</button>
+        </div>
+      </section>
+      <div class="pill-group" id="todoFilter">
+        <button data-f="전체" class="active">전체</button>
+        <button data-f="미완료">남은 거</button>
+        <button data-f="완료">달성 완료</button>
+      </div>
+      <section class="stack" id="todoList"></section>
+    </main>
+
+    <!-- 5. 지출 & 정산 -->
     <main id="view-exp" class="stack hidden">
       <section class="summary-box">
         <div class="row">
@@ -250,9 +316,7 @@
         </div>
         <div class="big-num" id="expTotalKrw">0원</div>
         <div class="sub" id="expTotalRaw">JPY 0엔 / KRW 0원</div>
-        <div style="background:rgba(255,255,255,0.12);padding:9px 11px;border-radius:12px;font-size:13px;font-weight:700;" id="settleText">
-          정산할 내역 없음
-        </div>
+        <div style="background:rgba(255,255,255,.12);padding:9px 11px;border-radius:12px;font-size:13px;font-weight:700;" id="settleText">정산할 내역 없음</div>
       </section>
 
       <section class="card stack">
@@ -275,114 +339,118 @@
           </div>
         </div>
         <div class="row nowrap">
-          <input id="eMemo" placeholder="메모 (선택, 예: 1인당 계산)" />
+          <input id="eMemo" placeholder="메모 (선택, 예: 편의점 간식)" />
           <button class="primary" id="btnAddExp">지출 등록</button>
         </div>
       </section>
-
       <section class="stack" id="expList"></section>
     </main>
 
-    <!-- 4. 중요 정보 (숙소·항공권) 탭 -->
-    <main id="view-info" class="stack hidden">
-      <section class="card stack">
-        <div class="row">
-          <strong>숙소 · 항공권 · 중요 바우처</strong>
-          <span class="sub">예약번호 원터치 복사</span>
-        </div>
-        <div class="grid2">
-          <select id="iCat">
-            <option value="항공권">✈️ 항공권</option>
-            <option value="숙소">🏨 숙소</option>
-            <option value="교통·패스">🚆 교통·패스</option>
-            <option value="기타">📌 기타 중요정보</option>
-          </select>
-          <input id="iTitle" placeholder="제목 (예: 진에어 LJ231 / 호텔명)" />
-        </div>
-        <div class="grid2">
-          <input id="iWhen" placeholder="일시 (예: 2/10 08:30 출국)" />
-          <input id="iCode" placeholder="예약번호 / 확인코드" />
-        </div>
-        <input id="iUrl" placeholder="구글 맵 또는 예약 링크 (선택)" />
-        <div class="row nowrap">
-          <input id="iMemo" placeholder="세부 메모 (터미널, 체크인, 수하물 등)" />
-          <button class="primary" id="btnAddInfo">등록</button>
-        </div>
-      </section>
-      <section class="stack" id="infoList"></section>
-    </main>
+    <!-- 6. 중요정보(항공·숙소) + 준비물 -->
+    <main id="view-more" class="stack hidden">
+      <div class="pill-group" id="moreSubToggle">
+        <button data-sub="info" class="active">✈️ 숙소·항공·바우처</button>
+        <button data-sub="check">✅ 준비물 체크</button>
+      </div>
 
-    <!-- 5. 공동 준비물 체크리스트 탭 -->
-    <main id="view-check" class="stack hidden">
-      <section class="card stack">
-        <div class="row">
-          <strong>침공 준비물 체크리스트</strong>
-          <span class="sub" id="chkProgress">0 / 0 완료</span>
-        </div>
-        <div class="row nowrap">
-          <input id="cText" placeholder="준비물 추가 (예: 멀티탭, 동전지갑)" />
-          <select id="cOwner" style="width:92px;flex-shrink:0;">
-            <option value="공통">공통</option>
-            <option value="범">범</option>
-            <option value="죠">죠</option>
-          </select>
-          <button class="primary" id="btnAddCheck">추가</button>
-        </div>
-      </section>
-      <section class="stack" id="checkList"></section>
+      <div id="sub-info" class="stack">
+        <section class="card stack">
+          <div class="row">
+            <strong>숙소 · 항공권 · 중요 바우처</strong>
+            <span class="sub">예약번호 원터치 복사</span>
+          </div>
+          <div class="grid2">
+            <select id="iCat">
+              <option value="항공권">✈️ 항공권</option>
+              <option value="숙소">🏨 숙소</option>
+              <option value="교통·패스">🚆 교통·패스</option>
+              <option value="기타">📌 기타 중요정보</option>
+            </select>
+            <input id="iTitle" placeholder="제목 (예: 진에어 LJ231 / 호텔명)" />
+          </div>
+          <div class="grid2">
+            <input id="iWhen" placeholder="일시 (예: 2/10 08:30 출국)" />
+            <input id="iCode" placeholder="예약번호 / 확인코드" />
+          </div>
+          <input id="iUrl" placeholder="구글 맵 또는 예약 링크 (선택)" />
+          <div class="row nowrap">
+            <input id="iMemo" placeholder="세부 메모 (터미널, 체크인, 수하물 등)" />
+            <button class="primary" id="btnAddInfo">등록</button>
+          </div>
+        </section>
+        <section class="stack" id="infoList"></section>
+      </div>
+
+      <div id="sub-check" class="stack hidden">
+        <section class="card stack">
+          <div class="row">
+            <strong>침공 준비물 체크리스트</strong>
+            <span class="sub" id="chkProgress">0 / 0 완료</span>
+          </div>
+          <div class="row nowrap">
+            <input id="cText" placeholder="준비물 추가 (예: 멀티탭, 동전지갑)" />
+            <select id="cOwner" style="width:92px;flex-shrink:0;">
+              <option value="공통">공통</option>
+              <option value="범">범</option>
+              <option value="죠">죠</option>
+            </select>
+            <button class="primary" id="btnAddCheck">추가</button>
+          </div>
+        </section>
+        <section class="stack" id="checkList"></section>
+      </div>
     </main>
   </div>
 
-  <!-- 하단 내비게이션 -->
+  <!-- 하단 탭바 (6개 균등 배치) -->
   <nav class="bottom-nav">
     <div class="bottom-nav-inner">
-      <button class="nav-btn active" data-tab="plan"><span class="ic">🗓️</span>타임테이블</button>
-      <button class="nav-btn" data-tab="wish"><span class="ic">📍</span>가고싶은곳</button>
-      <button class="nav-btn" data-tab="exp"><span class="ic">💸</span>지출·정산</button>
-      <button class="nav-btn" data-tab="info"><span class="ic">✈️</span>숙소·항공</button>
-      <button class="nav-btn" data-tab="check"><span class="ic">✅</span>준비물</button>
+      <button class="nav-btn active" data-tab="plan"><span class="ic">🗓️</span>일정</button>
+      <button class="nav-btn" data-tab="map"><span class="ic">🗺️</span>지도</button>
+      <button class="nav-btn" data-tab="wish"><span class="ic">📍</span>장소</button>
+      <button class="nav-btn" data-tab="todo"><span class="ic">✨</span>할일</button>
+      <button class="nav-btn" data-tab="exp"><span class="ic">💸</span>지출</button>
+      <button class="nav-btn" data-tab="more"><span class="ic">📦</span>정보</button>
     </div>
   </nav>
 
-  <!-- 설정 모달 -->
+  <!-- 설정 및 배경화면 모달 -->
   <div class="modal-bg hidden" id="settingsModal">
     <div class="modal">
       <div class="row">
-        <strong>구글 시트 & 환율 설정</strong>
+        <strong>배경화면 & 여행 설정</strong>
         <button class="sm" id="btnCloseSettings">✕</button>
       </div>
       <div class="field">
-        <label>공유 여행 시트 ID (둘이 같은 ID 사용)</label>
-        <input id="cfgSheetId" placeholder="비워두고 아래 [새 시트 생성] 클릭" />
+        <label><span>배경 사진 업로드 (친구와 자동 공유)</span><button class="sm soft" id="btnClearBg" type="button">초기화</button></label>
+        <input type="file" accept="image/*" id="cfgBgFile" />
       </div>
-      <div class="grid2">
-        <button class="accent" id="btnCreateSheet">새 여행 시트 자동 생성</button>
-        <button class="soft" id="btnCopyInvite">친구 초대 링크 복사</button>
-      </div>
-      <div class="grid2">
-        <button id="btnPushAll">내 데이터 시트에 올리기</button>
-        <button id="btnOpenSheet">구글 시트 열기 ↗</button>
-      </div>
-      <hr style="border:none;border-top:1px solid var(--line);width:100%;" />
       <div class="field">
-        <label>내 드라이브 실시간 엔화 시트 ID (선택 — 비우면 자동 환율 사용)</label>
-        <input id="cfgRateSheetId" placeholder="기존 엔화 시트 URL의 /d/ 뒤 ID" />
+        <label><span>배경 어둡기</span><span id="bgDimVal">22%</span></label>
+        <input type="range" id="cfgBgDim" min="0" max="85" step="1" value="22" />
+      </div>
+      <div class="field">
+        <label><span>카드 불투명도 (비침 조절)</span><span id="cardAlphaVal">90%</span></label>
+        <input type="range" id="cfgCardAlpha" min="55" max="100" step="1" value="90" />
+      </div>
+      <hr style="border:none;border-top:1px solid var(--line);width:100%;margin:2px 0;" />
+      <div class="grid2">
+        <div class="field"><label>멤버 1 이름</label><input id="cfgP1" /></div>
+        <div class="field"><label>멤버 2 이름</label><input id="cfgP2" /></div>
       </div>
       <div class="grid2">
-        <div class="field">
-          <label>환율 셀 위치 (예: 시트1!B2)</label>
-          <input id="cfgRateCell" placeholder="예: 시트1!B2" />
-        </div>
-        <div class="field">
-          <label>수동 환율 (100엔당 원화)</label>
-          <input id="cfgManual100" type="number" placeholder="예: 930" />
-        </div>
+        <div class="field"><label>공유 비밀번호</label><input id="cfgApiKey" /></div>
+        <div class="field"><label>수동 환율 (100엔당 원화)</label><input id="cfgManual100" type="number" placeholder="비우면 자동 환율" /></div>
+      </div>
+      <div class="field">
+        <label>Apps Script 웹 앱 URL (/exec)</label>
+        <input id="cfgApiUrl" />
       </div>
       <div class="grid2">
-        <div class="field"><label>멤버 1 이름</label><input id="cfgP1" value="범" /></div>
-        <div class="field"><label>멤버 2 이름</label><input id="cfgP2" value="죠" /></div>
+        <button class="soft" id="btnPushAll">내 화면 시트 전체 올리기</button>
+        <button class="soft" id="btnCopyShare">친구 공유 링크 복사</button>
       </div>
-      <button class="primary" id="btnSaveSettings">설정 저장 & 동기화</button>
+      <button class="primary" id="btnSaveSettings">설정·배경 저장 (공유 반영)</button>
     </div>
   </div>
 
@@ -395,46 +463,48 @@
       </div>
       <div class="sub" id="sendTargetName"></div>
       <div class="grid2">
-        <div class="field">
-          <label>몇 일차?</label>
-          <select id="sendDaySel"></select>
-        </div>
-        <div class="field">
-          <label>시간 (선택)</label>
-          <input type="time" id="sendTime" />
-        </div>
+        <div class="field"><label>몇 일차?</label><select id="sendDaySel"></select></div>
+        <div class="field"><label>시간 (선택)</label><input type="time" id="sendTime" /></div>
       </div>
       <button class="primary" id="btnConfirmSend">타임테이블에 추가</button>
     </div>
   </div>
 
   <script>
-    const CLIENT_ID = "652582477602-jekkcj8fq617nik6nhrrfc7q6ebdn3l4.apps.googleusercontent.com";
-    const STORE_KEY = "beomjo_japan_v1";
+    const DEFAULT_API_URL = "https://script.google.com/macros/s/AKfycbyExSwgjRbDYN0ISfditDSXwoZTljAYvb-8kC-bFsngq6E8E0bUuetK5Wg5KFoELHV3/exec";
+    const DEFAULT_API_KEY = "beomjo2026";
+    const STORE_KEY = "beomjo_japan_gas_v4";
+
     const FOOD_WORDS = [
       "라멘","라면","스시","초밥","야키니쿠","야끼니꾸","돈카츠","돈까스","규카츠","우동","소바","텐동","카레",
       "오마카세","이자카야","카페","커피","베이커리","빵","디저트","말차","푸딩","버거","타코야키","오코노미야키",
       "장어","히츠마부시","모츠나베","스키야키","샤브샤브","츠케멘","교자","덴푸라","식당","맛집","레스토랑",
-      "술집","호르몬","야키토리","꼬치","이치란","규동","오니기리","ramen","sushi","cafe","coffee","bar",
-      "izakaya","yakiniku","udon","soba","bakery","restaurant","tonkatsu","curry","bistro","sweets","grill"
+      "술집","호르몬","야키토리","꼬치","이치란","규동","오니기리","전문점","음식점","ramen","sushi","cafe",
+      "coffee","bar","izakaya","yakiniku","udon","soba","bakery","restaurant","tonkatsu","curry","bistro","sweets"
     ];
 
     const defaultState = {
-      sheetId: "",
-      rateSheetId: "",
-      rateCell: "",
-      jpyRate: 9.3, // 1 JPY = KRW
+      apiUrl: DEFAULT_API_URL,
+      apiKey: DEFAULT_API_KEY,
+      bgImage: "",
+      bgDim: 22,
+      cardAlpha: 90,
+      jpyRate: 9.3,
       rateSource: "기본값",
       p1: "범",
       p2: "죠",
       activeTab: "plan",
+      moreSub: "info",
       activeDay: 1,
       dayCount: 4,
       wishFilter: "전체",
-      plans: [],      // { id, day, time, title, url, memo }
-      wishes: [],     // { id, cat, title, area, url, coords, memo, added }
-      expenses: [],   // { id, date, title, amount, currency, payer, method, memo }
-      infos: [],      // { id, cat, title, when, code, url, memo }
+      todoFilter: "전체",
+      plans: [],   // { id, day, time, title, url, memo, cat, coords }
+      stays: [],   // { id, name, days, url, coords, memo }
+      wishes: [],  // { id, cat, title, area, url, coords, memo, added, rating }
+      todos: [],   // { id, text, who, memo, done }
+      expenses: [],
+      infos: [],
       checks: [
         { id: "c1", text: "여권 (유효기간 확인)", owner: "공통", done: false },
         { id: "c2", text: "비짓재팬웹(Visit Japan Web) QR 캡처", owner: "공통", done: false },
@@ -445,268 +515,295 @@
       ]
     };
 
-    let state = { ...defaultState, ...JSON.parse(localStorage.getItem(STORE_KEY) || "{}") };
-    let token = null;
-    let tokenExp = 0;
-    let sendWishIdx = -1;
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); } catch {}
+    let state = { ...defaultState, ...saved };
+    if (!state.apiUrl || !state.apiUrl.startsWith("https://script.google.com/")) state.apiUrl = DEFAULT_API_URL;
+    if (!state.apiKey) state.apiKey = DEFAULT_API_KEY;
+    if (!Array.isArray(state.stays)) state.stays = [];
+    if (!Array.isArray(state.todos)) state.todos = [];
 
-    // URL 파라미터 (?sheet=...) 자동 반영
-    const urlSheet = new URLSearchParams(location.search).get("sheet");
-    if (urlSheet && urlSheet.trim()) {
-      state.sheetId = urlSheet.trim();
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
-    }
+    const params = new URLSearchParams(location.search);
+    if (params.get("api")) state.apiUrl = params.get("api").trim();
+    if (params.get("key")) state.apiKey = params.get("key").trim();
 
-    // 입력 폼 상태
+    let pCatMode = "auto";
     let wCatMode = "auto";
     let eCurr = "JPY";
     let ePayer = state.p1;
     let eMethod = "카드";
+    let sendWishIdx = -1;
+    let isPulling = false;
 
-    function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
-    function esc(s) {
-      return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
-    }
+    // Leaflet 지도 상태
+    let mapInst = null;
+    let mapLayer = null;
+    const mapFilterOn = { stay: true, plan_food: true, plan_spot: true, wish_food: true, wish_spot: true };
+
+    const $ = id => document.getElementById(id);
+    const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    const saveLocal = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    const hasValidApi = () => Boolean(state.apiUrl && state.apiUrl.startsWith("https://script.google.com/") && state.apiUrl.includes("/exec"));
+
     function setStatus(msg, cls = "") {
-      const el = document.getElementById("syncStatus");
+      const el = $("syncStatus");
       el.textContent = msg;
       el.className = `sub ${cls}`;
     }
-    function saveLocal() {
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
-    }
-    function hasToken() { return Boolean(token && Date.now() < tokenExp - 15000); }
 
-    // 실시간 엔화 환율(오픈 API 폴백)
+    function applyTheme() {
+      const dim = Number(state.bgDim ?? 22);
+      const alpha = Number(state.cardAlpha ?? 90);
+      document.documentElement.style.setProperty("--custom-bg", state.bgImage ? `url("${state.bgImage}")` : "none");
+      document.documentElement.style.setProperty("--bg-dim", state.bgImage ? String(dim / 100) : "0");
+      document.documentElement.style.setProperty("--card-alpha", String(alpha / 100));
+      $("cfgBgDim").value = dim;
+      $("cfgCardAlpha").value = alpha;
+      $("bgDimVal").textContent = `${dim}%`;
+      $("cardAlphaVal").textContent = `${alpha}%`;
+    }
+
+    function compressBg(file) {
+      return new Promise(resolve => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            let maxW = 900, q = 0.72, out = "";
+            for (let tries = 0; tries < 8; tries++) {
+              const s = Math.min(1, maxW / img.width);
+              const c = document.createElement("canvas");
+              c.width = Math.round(img.width * s);
+              c.height = Math.round(img.height * s);
+              c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+              out = c.toDataURL("image/jpeg", q);
+              if (out.length <= 44000) break;
+              q -= 0.09;
+              maxW = Math.round(maxW * 0.82);
+            }
+            resolve(out);
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function normalizeTime(v) {
+      const s = String(v ?? "").trim().replace(/^'/, "");
+      if (!s) return "";
+      if (/^\d{1,2}:\d{2}$/.test(s)) return s.padStart(5, "0");
+      if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+        const d = new Date(s);
+        if (!isNaN(d)) return `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
+      }
+      return s;
+    }
+
+    function normalizeDate(v) {
+      const s = String(v ?? "").trim().replace(/^'/, "");
+      if (!s) return "";
+      if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+        const d = new Date(s);
+        if (!isNaN(d)) return `${d.getMonth() + 1}/${d.getDate()}`;
+      }
+      return s;
+    }
+
+    function parseLatLng(str) {
+      const m = String(str || "").match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+      return m ? [Number(m[1]), Number(m[2])] : null;
+    }
+
     async function fetchPublicRate() {
       try {
         const res = await fetch("https://open.er-api.com/v6/latest/JPY");
         const j = await res.json();
-        if (j?.rates?.KRW) {
+        if (j?.rates?.KRW && state.rateSource === "기본값") {
           state.jpyRate = Number(j.rates.KRW);
           state.rateSource = `실시간 API (${new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})})`;
-          saveLocal();
-          renderRate();
-          renderExpenses();
+          saveLocal(); renderRate(); renderExpenses();
         }
       } catch {}
     }
 
-    // 구글 맵 링크 파싱 + 카테고리 자동 판별
-    function parsePlaceInput(raw) {
+    function parsePlaceLocal(raw) {
       const text = raw.trim();
       const urlMatch = text.match(/https?:\/\/\S+/i);
       const url = urlMatch ? urlMatch[0] : "";
       let title = text.replace(url, "").trim();
       let coords = "";
-
       if (url) {
         const pm = url.match(/\/place\/([^/?]+)/);
         const qm = url.match(/[?&]q=([^&]+)/);
-        const cm = url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+        const cm = url.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
         if (!title) {
           if (pm) title = decodeURIComponent(pm[1].replace(/\+/g, " "));
           else if (qm) title = decodeURIComponent(qm[1].replace(/\+/g, " "));
-          else title = "구글 맵 장소 (이름 수정 가능)";
         }
-        if (cm) coords = `${Number(cm[1]).toFixed(4)}, ${Number(cm[2]).toFixed(4)}`;
+        if (cm) coords = `${Number(cm[1]).toFixed(5)}, ${Number(cm[2]).toFixed(5)}`;
       }
-      if (!title) title = text;
-
       const lower = (title + " " + url).toLowerCase();
-      const isFood = FOOD_WORDS.some(w => lower.includes(w));
-      return { title, url, coords, guessedCat: isFood ? "식당" : "장소" };
+      return { title, url, coords, guessedCat: FOOD_WORDS.some(w => lower.includes(w)) ? "식당" : "장소" };
     }
 
-    // Google OAuth
-    function authGoogle() {
-      if (!window.google?.accounts?.oauth2) return alert("Google 인증 스크립트 로딩 중이야.");
-      const tc = google.accounts.oauth2.initTokenClient({
-        client_id: CLIENT_ID,
-        scope: "https://www.googleapis.com/auth/spreadsheets",
-        callback: async r => {
-          if (r.error) return alert("로그인 오류: " + r.error);
-          token = r.access_token;
-          tokenExp = Date.now() + (Number(r.expires_in || 3600) * 1000);
-          document.getElementById("btnAuth").textContent = "연결됨";
-          setStatus("구글 연결됨 · 동기화 중...", "ok");
-          if (state.sheetId) await pullAll();
-          else setStatus("구글 연결됨 · ⚙에서 시트 생성/입력", "ok");
-        }
-      });
-      tc.requestAccessToken({ prompt: "" });
-    }
-
-    // 새 여행 시트 생성 (6개 탭 + GOOGLEFINANCE 실시간 엔화 수식 포함)
-    async function createTripSheet() {
-      if (!hasToken()) return alert("먼저 상단의 [구글 연결]을 눌러줘.");
-      setStatus("시트 생성 중...");
-      const res = await fetch("https://sheets.googleapis.com/v4/spreadsheets", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          properties: { title: "범죠 일본 침공" },
-          sheets: [
-            { properties: { title: "타임테이블" } },
-            { properties: { title: "가고싶은곳" } },
-            { properties: { title: "지출" } },
-            { properties: { title: "중요정보" } },
-            { properties: { title: "준비물" } },
-            { properties: { title: "설정" } }
-          ]
-        })
-      });
-      const j = await res.json();
-      if (!res.ok) {
-        setStatus("시트 생성 실패", "err");
-        return alert(j.error?.message || "Google Sheets API가 켜져 있는지 확인해줘.");
+    async function resolveViaServer(url) {
+      if (!hasValidApi() || !url) return null;
+      try {
+        const res = await fetch(`${state.apiUrl}?key=${encodeURIComponent(state.apiKey)}&action=resolve&url=${encodeURIComponent(url)}`);
+        const j = await res.json();
+        return j && j.ok ? j : null;
+      } catch {
+        return null;
       }
-      state.sheetId = j.spreadsheetId;
-      document.getElementById("cfgSheetId").value = state.sheetId;
-      saveLocal();
+    }
 
-      // 설정 탭에 실시간 엔화 GOOGLEFINANCE 수식 삽입
-      await clearAndPut("설정", [
+    async function pullAll() {
+      if (isPulling || !hasValidApi()) return;
+      isPulling = true;
+      setStatus("시트에서 불러오는 중...");
+      try {
+        const res = await fetch(`${state.apiUrl}?key=${encodeURIComponent(state.apiKey)}&_t=${Date.now()}`);
+        const j = await res.json();
+        if (!j.ok) { setStatus(`불러오기 실패: ${j.error}`, "err"); return; }
+        const { plan = [], stay = [], wish = [], todo = [], exp = [], info = [], check = [], meta = [] } = j.data || {};
+        state.plans = plan.filter(r => r[3]).map(r => {
+          const title = String(r[3]);
+          const inferred = FOOD_WORDS.some(w => title.toLowerCase().includes(w)) ? "식당" : "장소";
+          return {
+            id: String(r[0] || uid()), day: Number(r[1]) || 1, time: normalizeTime(r[2]),
+            title, url: String(r[4] || ""), memo: String(r[5] || ""),
+            cat: String(r[6] || inferred), coords: String(r[7] || "")
+          };
+        });
+        state.stays = stay.filter(r => r[1]).map(r => ({
+          id: String(r[0] || uid()), name: String(r[1]), days: String(r[2] || ""),
+          url: String(r[3] || ""), coords: String(r[4] || ""), memo: String(r[5] || "")
+        }));
+        state.wishes = wish.filter(r => r[2]).map(r => ({
+          id: String(r[0] || uid()), cat: String(r[1] || "장소"), title: String(r[2]),
+          area: String(r[3] || ""), url: String(r[4] || ""), coords: String(r[5] || ""),
+          memo: String(r[6] || ""), added: r[7] === "Y" || r[7] === true, rating: String(r[8] || "")
+        }));
+        state.todos = todo.filter(r => r[1]).map(r => ({
+          id: String(r[0] || uid()), text: String(r[1]), who: String(r[2] || "같이"),
+          memo: String(r[3] || ""), done: r[4] === "Y" || r[4] === true
+        }));
+        state.expenses = exp.filter(r => r[2]).map(r => ({
+          id: String(r[0] || uid()), date: normalizeDate(r[1]), title: String(r[2]),
+          amount: Number(r[3]) || 0, currency: String(r[4] || "JPY"),
+          payer: String(r[5] || state.p1), method: String(r[6] || "카드"), memo: String(r[7] || "")
+        }));
+        state.infos = info.filter(r => r[2]).map(r => ({
+          id: String(r[0] || uid()), cat: String(r[1] || "기타"), title: String(r[2]),
+          when: String(r[3] || ""), code: String(r[4] || ""), url: String(r[5] || ""), memo: String(r[6] || "")
+        }));
+        if (check.length > 0) {
+          state.checks = check.filter(r => r[1]).map(r => ({
+            id: String(r[0] || uid()), text: String(r[1]), owner: String(r[2] || "공통"), done: r[3] === "Y" || r[3] === true
+          }));
+        }
+        meta.forEach(r => {
+          if (r[0] === "실시간엔화" && Number(r[1]) > 0) {
+            const v = Number(r[1]);
+            state.jpyRate = v > 50 ? v / 100 : v;
+            state.rateSource = "시트 GOOGLEFINANCE";
+          }
+          if (r[0] === "멤버1" && r[1]) state.p1 = String(r[1]);
+          if (r[0] === "멤버2" && r[1]) state.p2 = String(r[1]);
+          if (r[0] === "일차수" && Number(r[1]) >= 1) state.dayCount = Number(r[1]);
+          if (r[0] === "배경이미지") state.bgImage = String(r[1] || "");
+          if (r[0] === "배경어둡기" && r[1] !== "") state.bgDim = Number(r[1]);
+          if (r[0] === "카드불투명도" && r[1] !== "") state.cardAlpha = Number(r[1]);
+        });
+        if (ePayer !== state.p1 && ePayer !== state.p2) ePayer = state.p1;
+        saveLocal(); renderAll();
+        setStatus(`시트 동기화됨 · ${new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})}`, "ok");
+      } catch {
+        setStatus("서버 연결 실패 (잠시 후 ↻ 눌러줘)", "err");
+      } finally {
+        isPulling = false;
+      }
+    }
+
+    async function postTab(tabName, rows) {
+      if (!hasValidApi()) { setStatus("로컬에만 저장됨", "err"); return false; }
+      setStatus("시트 저장 중...");
+      try {
+        const res = await fetch(state.apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ key: state.apiKey, tab: tabName, rows })
+        });
+        const j = await res.json();
+        if (!j.ok) { setStatus(`저장 오류: ${j.error}`, "err"); return false; }
+        setStatus(`자동 저장됨 · ${new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})}`, "ok");
+        return true;
+      } catch {
+        setStatus("시트 저장 실패 (네트워크 확인)", "err");
+        return false;
+      }
+    }
+
+    function pushTab(kind) {
+      if (kind === "plan") return postTab("타임테이블", [["id","day","time","title","url","memo","cat","coords"], ...state.plans.map(x => [x.id, x.day, x.time ? `'${x.time}` : "", x.title, x.url, x.memo, x.cat || "장소", x.coords || ""])]);
+      if (kind === "stay") return postTab("확정숙소", [["id","name","days","url","coords","memo"], ...state.stays.map(x => [x.id, x.name, x.days, x.url, x.coords || "", x.memo])]);
+      if (kind === "wish") return postTab("가고싶은곳", [["id","cat","title","area","url","coords","memo","added","rating"], ...state.wishes.map(x => [x.id, x.cat, x.title, x.area, x.url, x.coords, x.memo, x.added ? "Y" : "N", x.rating || ""])]);
+      if (kind === "todo") return postTab("하고싶은일", [["id","text","who","memo","done"], ...state.todos.map(x => [x.id, x.text, x.who, x.memo, x.done ? "Y" : "N"])]);
+      if (kind === "exp") return postTab("지출", [["id","date","title","amount","currency","payer","method","memo"], ...state.expenses.map(x => [x.id, x.date ? `'${x.date}` : "", x.title, x.amount, x.currency, x.payer, x.method, x.memo])]);
+      if (kind === "info") return postTab("중요정보", [["id","cat","title","when","code","url","memo"], ...state.infos.map(x => [x.id, x.cat, x.title, x.when, x.code, x.url, x.memo])]);
+      if (kind === "check") return postTab("준비물", [["id","text","owner","done"], ...state.checks.map(x => [x.id, x.text, x.owner, x.done ? "Y" : "N"])]);
+      if (kind === "meta") return postTab("설정", [
         ["항목", "값"],
         ["실시간엔화", '=GOOGLEFINANCE("CURRENCY:JPYKRW")'],
         ["멤버1", state.p1],
         ["멤버2", state.p2],
-        ["일차수", state.dayCount]
+        ["일차수", state.dayCount],
+        ["배경이미지", state.bgImage || ""],
+        ["배경어둡기", state.bgDim],
+        ["카드불투명도", state.cardAlpha]
       ]);
-      await pushAll();
-      await pullAll();
-      alert("『범죠 일본 침공』 시트 생성 완료!\n\n구글 드라이브에서 이 시트를 친구에게 [편집자]로 공유하고, [친구 초대 링크 복사]로 주소를 보내면 같이 쓸 수 있어.");
     }
 
-    async function clearAndPut(tabName, rows) {
-      if (!hasToken() || !state.sheetId) return false;
-      const rangeClear = `${tabName}!A1:Z1000`;
-      await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${state.sheetId}/values/${encodeURIComponent(rangeClear)}:clear`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${state.sheetId}/values/${encodeURIComponent(tabName + "!A1")}?valueInputOption=USER_ENTERED`, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ values: rows })
-      });
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({}));
-        setStatus(`시트 저장 오류: ${j.error?.message || res.status}`, "err");
-        return false;
-      }
-      setStatus(`시트 동기화됨 · ${new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})}`, "ok");
-      return true;
+    function renderRate() {
+      $("rate100View").textContent = Math.round(state.jpyRate * 100).toLocaleString();
+      $("rateSource").textContent = state.rateSource;
     }
 
-    async function pushTab(kind) {
-      if (!hasToken() || !state.sheetId) return;
-      if (kind === "plan") {
-        const rows = [["id","day","time","title","url","memo"], ...state.plans.map(x => [x.id, x.day, x.time, x.title, x.url, x.memo])];
-        await clearAndPut("타임테이블", rows);
-      } else if (kind === "wish") {
-        const rows = [["id","cat","title","area","url","coords","memo","added"], ...state.wishes.map(x => [x.id, x.cat, x.title, x.area, x.url, x.coords, x.memo, x.added ? "Y" : "N"])];
-        await clearAndPut("가고싶은곳", rows);
-      } else if (kind === "exp") {
-        const rows = [["id","date","title","amount","currency","payer","method","memo"], ...state.expenses.map(x => [x.id, x.date, x.title, x.amount, x.currency, x.payer, x.method, x.memo])];
-        await clearAndPut("지출", rows);
-      } else if (kind === "info") {
-        const rows = [["id","cat","title","when","code","url","memo"], ...state.infos.map(x => [x.id, x.cat, x.title, x.when, x.code, x.url, x.memo])];
-        await clearAndPut("중요정보", rows);
-      } else if (kind === "check") {
-        const rows = [["id","text","owner","done"], ...state.checks.map(x => [x.id, x.text, x.owner, x.done ? "Y" : "N"])];
-        await clearAndPut("준비물", rows);
-      } else if (kind === "meta") {
-        await clearAndPut("설정", [
-          ["항목", "값"],
-          ["실시간엔화", '=GOOGLEFINANCE("CURRENCY:JPYKRW")'],
-          ["멤버1", state.p1],
-          ["멤버2", state.p2],
-          ["일차수", state.dayCount]
-        ]);
-      }
-    }
-
-    async function pushAll() {
-      if (!hasToken() || !state.sheetId) return alert("구글 연결과 시트 ID를 먼저 확인해줘.");
-      setStatus("전체 업로드 중...");
-      await pushTab("plan");
-      await pushTab("wish");
-      await pushTab("exp");
-      await pushTab("info");
-      await pushTab("check");
-      await pushTab("meta");
-    }
-
-    async function pullAll() {
-      if (!hasToken() || !state.sheetId) return;
-      setStatus("시트에서 불러오는 중...");
-      const ranges = [
-        "타임테이블!A2:F1000",
-        "가고싶은곳!A2:H1000",
-        "지출!A2:H1000",
-        "중요정보!A2:G1000",
-        "준비물!A2:D1000",
-        "설정!A1:B10"
-      ];
-      const q = ranges.map(r => `ranges=${encodeURIComponent(r)}`).join("&");
-      const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${state.sheetId}/values:batchGet?${q}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const j = await res.json();
-      if (!res.ok) {
-        setStatus(`불러오기 실패: ${j.error?.message || res.status}`, "err");
+    function renderStays() {
+      const box = $("stayList");
+      if (!state.stays.length) {
+        box.innerHTML = `<div class="sub">확정된 숙소가 아직 없어. [+ 숙소 등록] 눌러서 넣어둬!</div>`;
         return;
       }
-      const vr = j.valueRanges || [];
-      const [pR, wR, eR, iR, cR, mR] = vr.map(v => v.values || []);
-
-      state.plans = pR.filter(r => r[3]).map(r => ({ id: r[0]||uid(), day: Number(r[1])||1, time: r[2]||"", title: r[3]||"", url: r[4]||"", memo: r[5]||"" }));
-      state.wishes = wR.filter(r => r[2]).map(r => ({ id: r[0]||uid(), cat: r[1]||"장소", title: r[2]||"", area: r[3]||"", url: r[4]||"", coords: r[5]||"", memo: r[6]||"", added: r[7]==="Y" }));
-      state.expenses = eR.filter(r => r[2]).map(r => ({ id: r[0]||uid(), date: r[1]||"", title: r[2]||"", amount: Number(r[3])||0, currency: r[4]||"JPY", payer: r[5]||state.p1, method: r[6]||"카드", memo: r[7]||"" }));
-      state.infos = iR.filter(r => r[2]).map(r => ({ id: r[0]||uid(), cat: r[1]||"기타", title: r[2]||"", when: r[3]||"", code: r[4]||"", url: r[5]||"", memo: r[6]||"" }));
-      if (cR.length) {
-        state.checks = cR.filter(r => r[1]).map(r => ({ id: r[0]||uid(), text: r[1]||"", owner: r[2]||"공통", done: r[3]==="Y" }));
-      }
-      mR.forEach(r => {
-        if (r[0] === "실시간엔화" && Number(r[1]) > 0) {
-          const val = Number(r[1]);
-          state.jpyRate = val > 50 ? val / 100 : val; // 100엔 기준(930)이든 1엔 기준(9.3)이든 자동 보정
-          state.rateSource = "구글 시트 GOOGLEFINANCE";
-        }
-        if (r[0] === "멤버1" && r[1]) state.p1 = r[1];
-        if (r[0] === "멤버2" && r[1]) state.p2 = r[1];
-        if (r[0] === "일차수" && Number(r[1]) >= 1) state.dayCount = Number(r[1]);
+      box.innerHTML = "";
+      state.stays.forEach(s => {
+        const el = document.createElement("div");
+        el.className = "item stay-card";
+        el.innerHTML = `
+          <div class="row nowrap">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="badge stay">🏨 확정 숙소</span>
+              ${s.days ? `<span class="badge gray">${esc(s.days)}</span>` : ""}
+              ${s.coords ? `<span class="badge ok">지도 핀 ✓</span>` : ""}
+            </div>
+            <button class="sm danger">삭제</button>
+          </div>
+          <strong>${esc(s.name)}</strong>
+          ${s.memo ? `<div class="sub">${esc(s.memo)}</div>` : ""}
+          ${s.url ? `<a class="map-link" href="${esc(s.url)}" target="_blank" rel="noopener">구글 맵 열기 ↗</a>` : ""}
+        `;
+        el.querySelector("button").onclick = async () => {
+          state.stays = state.stays.filter(x => x.id !== s.id);
+          saveLocal(); renderStays(); refreshMapIfOpen(); await pushTab("stay");
+        };
+        box.appendChild(el);
       });
-
-      // 사용자 개인 실시간 엔화 시트가 별도 설정되어 있으면 그 값 우선 사용
-      if (state.rateSheetId && state.rateCell) {
-        try {
-          const rRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${state.rateSheetId}/values/${encodeURIComponent(state.rateCell)}`, {
-            headers: { Authorization: `Bearer ${token}` }
-          });
-          const rj = await rRes.json();
-          const rawVal = Number(String(rj?.values?.[0]?.[0] || "").replace(/[^\d.]/g, ""));
-          if (rawVal > 0) {
-            state.jpyRate = rawVal > 50 ? rawVal / 100 : rawVal;
-            state.rateSource = "내 드라이브 엔화 시트";
-          }
-        } catch {}
-      }
-
-      saveLocal();
-      renderAll();
-      setStatus(`시트 동기화됨 · ${new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})}`, "ok");
-    }
-
-    // 렌더링
-    function renderRate() {
-      document.getElementById("rate100View").textContent = Math.round(state.jpyRate * 100).toLocaleString();
-      document.getElementById("rateSource").textContent = state.rateSource;
     }
 
     function renderPlans() {
-      const tabs = document.getElementById("dayTabs");
+      const tabs = $("dayTabs");
       tabs.innerHTML = "";
       for (let d = 1; d <= state.dayCount; d++) {
         const b = document.createElement("button");
@@ -715,41 +812,45 @@
         b.onclick = () => { state.activeDay = d; saveLocal(); renderPlans(); };
         tabs.appendChild(b);
       }
-
-      const items = state.plans
-        .filter(x => x.day === state.activeDay)
-        .sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
-      const list = document.getElementById("planList");
+      const items = state.plans.filter(x => x.day === state.activeDay).sort((a,b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
+      $("dayCountLabel").textContent = `Day ${state.activeDay} 일정 (${items.length}개)`;
+      const list = $("planList");
       if (!items.length) {
-        list.innerHTML = `<div class="card sub" style="text-align:center;">Day ${state.activeDay} 일정이 아직 없어. 위에서 추가하거나 [가고싶은곳]에서 보내봐!</div>`;
+        list.innerHTML = `<div class="card sub" style="text-align:center;">Day ${state.activeDay} 일정이 없어. 위에서 추가하거나 [장소]에서 보내봐!</div>`;
         return;
       }
       list.innerHTML = "";
       items.forEach(it => {
+        const isFood = it.cat === "식당";
         const el = document.createElement("div");
         el.className = "item";
         el.innerHTML = `
           <div class="row nowrap">
-            <div>
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
               <span class="badge">${esc(it.time || "시간 미정")}</span>
-              <strong style="margin-left:6px;">${esc(it.title)}</strong>
+              <span class="badge ${isFood ? "food" : "spot"}" data-act="cat" style="cursor:pointer;">${isFood ? "🍜 식당" : "🎡 장소"}</span>
+              ${it.coords ? `<span class="badge ok">지도 ✓</span>` : ""}
             </div>
-            <button class="sm danger">삭제</button>
+            <button class="sm danger" data-act="del">삭제</button>
           </div>
+          <strong style="font-size:15px;">${esc(it.title)}</strong>
           ${it.memo ? `<div class="sub">${esc(it.memo)}</div>` : ""}
           ${it.url ? `<a class="map-link" href="${esc(it.url)}" target="_blank" rel="noopener">구글 맵 열기 ↗</a>` : ""}
         `;
-        el.querySelector("button").onclick = async () => {
+        el.querySelector('[data-act="cat"]').onclick = async () => {
+          it.cat = isFood ? "장소" : "식당";
+          saveLocal(); renderPlans(); refreshMapIfOpen(); await pushTab("plan");
+        };
+        el.querySelector('[data-act="del"]').onclick = async () => {
           state.plans = state.plans.filter(x => x.id !== it.id);
-          saveLocal(); renderPlans();
-          await pushTab("plan");
+          saveLocal(); renderPlans(); refreshMapIfOpen(); await pushTab("plan");
         };
         list.appendChild(el);
       });
     }
 
     function renderWishes() {
-      const list = document.getElementById("wishList");
+      const list = $("wishList");
       const items = state.wishes.filter(w => state.wishFilter === "전체" || w.cat === state.wishFilter);
       if (!items.length) {
         list.innerHTML = `<div class="card sub" style="text-align:center;">모아둔 곳이 없어. 구글 맵 링크 복붙해서 쌓아둬 봐!</div>`;
@@ -763,49 +864,96 @@
         el.className = "item";
         el.innerHTML = `
           <div class="row nowrap">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
               <span class="badge ${isFood ? "food" : "spot"}">${isFood ? "🍜 식당" : "🎡 장소"}</span>
               ${w.area ? `<span class="badge gray">${esc(w.area)}</span>` : ""}
               ${w.added ? `<span class="badge ok">일정 반영됨</span>` : ""}
             </div>
             <div class="row nowrap" style="gap:4px;">
+              <button class="sm soft" data-act="rename">이름</button>
               <button class="sm soft" data-act="toggle">${isFood ? "장소로" : "식당으로"}</button>
               <button class="sm danger" data-act="del">삭제</button>
             </div>
           </div>
-          <strong style="font-size:15px;">${esc(w.title)}</strong>
-          ${w.memo || w.coords ? `<div class="sub">${w.memo ? esc(w.memo) : ""}${w.memo && w.coords ? " · " : ""}${w.coords ? `좌표 ${esc(w.coords)}` : ""}</div>` : ""}
+          <div class="row" style="justify-content:flex-start;gap:6px;">
+            <strong style="font-size:15px;">${esc(w.title)}</strong>
+            <span class="badge star" data-act="rate">${w.rating ? `⭐ ${esc(w.rating)}` : "+ ⭐별점"}</span>
+          </div>
+          ${w.memo || w.coords ? `<div class="sub">${w.memo ? esc(w.memo) : ""}${w.memo && w.coords ? " · " : ""}${w.coords ? `지도 핀 ✓` : ""}</div>` : ""}
           <div class="row" style="margin-top:2px;">
             ${w.url ? `<a class="map-link" href="${esc(w.url)}" target="_blank" rel="noopener">구글 맵 보기 ↗</a>` : `<span></span>`}
             <button class="sm primary" data-act="send">🗓️ 타임테이블로 보내기</button>
           </div>
         `;
+        el.querySelector('[data-act="rename"]').onclick = async () => {
+          const next = prompt("가게/장소 이름을 입력해줘", w.title);
+          if (!next || !next.trim()) return;
+          state.wishes[idx].title = next.trim();
+          saveLocal(); renderWishes(); refreshMapIfOpen(); await pushTab("wish");
+        };
+        el.querySelector('[data-act="rate"]').onclick = async () => {
+          const next = prompt("구글 맵 별점을 입력해줘 (예: 4.4)", w.rating || "");
+          if (next === null) return;
+          state.wishes[idx].rating = next.trim();
+          saveLocal(); renderWishes(); await pushTab("wish");
+        };
         el.querySelector('[data-act="toggle"]').onclick = async () => {
           state.wishes[idx].cat = isFood ? "장소" : "식당";
-          saveLocal(); renderWishes();
-          await pushTab("wish");
+          saveLocal(); renderWishes(); refreshMapIfOpen(); await pushTab("wish");
         };
         el.querySelector('[data-act="del"]').onclick = async () => {
           state.wishes.splice(idx, 1);
-          saveLocal(); renderWishes();
-          await pushTab("wish");
+          saveLocal(); renderWishes(); refreshMapIfOpen(); await pushTab("wish");
         };
         el.querySelector('[data-act="send"]').onclick = () => openSendModal(idx);
         list.appendChild(el);
       });
     }
 
+    function renderTodos() {
+      const doneCnt = state.todos.filter(t => t.done).length;
+      $("todoProgress").textContent = `${doneCnt} / ${state.todos.length} 달성`;
+      const items = state.todos.filter(t =>
+        state.todoFilter === "전체" || (state.todoFilter === "완료" ? t.done : !t.done)
+      );
+      const list = $("todoList");
+      if (!items.length) {
+        list.innerHTML = `<div class="card sub" style="text-align:center;">아직 적은 게 없어! 일본 가서 해보고 싶은 거 아무거나 적어봐 ✨</div>`;
+        return;
+      }
+      list.innerHTML = "";
+      items.forEach(t => {
+        const row = document.createElement("div");
+        row.className = `check-row ${t.done ? "done" : ""}`;
+        row.innerHTML = `
+          <div class="chk-box">${t.done ? "✓" : ""}</div>
+          <div style="flex:1;min-width:0;">
+            <div class="chk-txt" style="font-size:14px;font-weight:700;">${esc(t.text)}</div>
+            ${t.memo ? `<div class="sub">${esc(t.memo)}</div>` : ""}
+          </div>
+          <span class="badge gray">${esc(t.who)}</span>
+          <button class="sm soft" style="padding:4px 8px;">✕</button>
+        `;
+        row.onclick = async e => {
+          if (e.target.tagName === "BUTTON") return;
+          t.done = !t.done; saveLocal(); renderTodos(); await pushTab("todo");
+        };
+        row.querySelector("button").onclick = async () => {
+          state.todos = state.todos.filter(x => x.id !== t.id);
+          saveLocal(); renderTodos(); await pushTab("todo");
+        };
+        list.appendChild(row);
+      });
+    }
+
     function renderExpenses() {
-      // 멤버 이름 반영
       const pBtns = document.querySelectorAll("#ePayerToggle button");
       pBtns[0].dataset.v = state.p1; pBtns[0].textContent = state.p1;
       pBtns[1].dataset.v = state.p2; pBtns[1].textContent = state.p2;
+      pBtns.forEach(b => b.classList.toggle("active", b.dataset.v === ePayer));
 
-      let totalKrw = 0, totalJpyRaw = 0, totalKrwRaw = 0;
-      let cardKrw = 0, cashKrw = 0;
-      let p1Krw = 0, p2Krw = 0;
-
-      const list = document.getElementById("expList");
+      let totalKrw = 0, totalJpyRaw = 0, totalKrwRaw = 0, cardKrw = 0, cashKrw = 0, p1Krw = 0, p2Krw = 0;
+      const list = $("expList");
       if (!state.expenses.length) {
         list.innerHTML = `<div class="card sub" style="text-align:center;">아직 지출 내역이 없어.</div>`;
       } else {
@@ -821,10 +969,7 @@
           el.className = "item";
           el.innerHTML = `
             <div class="row nowrap">
-              <div>
-                <strong>${esc(e.title)}</strong>
-                <div class="sub">${esc(e.date)} ${e.memo ? "· " + esc(e.memo) : ""}</div>
-              </div>
+              <div><strong>${esc(e.title)}</strong><div class="sub">${esc(e.date)} ${e.memo ? "· " + esc(e.memo) : ""}</div></div>
               <div style="text-align:right;">
                 <strong>${Number(e.amount).toLocaleString()} ${e.currency === "JPY" ? "엔" : "원"}</strong>
                 ${e.currency === "JPY" ? `<div class="sub">≈ ${Math.round(krw).toLocaleString()}원</div>` : ""}
@@ -840,28 +985,26 @@
           `;
           el.querySelector("button").onclick = async () => {
             state.expenses = state.expenses.filter(x => x.id !== e.id);
-            saveLocal(); renderExpenses();
-            await pushTab("exp");
+            saveLocal(); renderExpenses(); await pushTab("exp");
           };
           list.appendChild(el);
         });
       }
-
-      document.getElementById("expTotalKrw").textContent = `${Math.round(totalKrw).toLocaleString()}원`;
-      document.getElementById("expTotalRaw").textContent = `JPY ${Math.round(totalJpyRaw).toLocaleString()}엔 + KRW ${Math.round(totalKrwRaw).toLocaleString()}원`;
-      document.getElementById("expSplitMethod").textContent = `카드 ${Math.round(cardKrw).toLocaleString()}원 · 현금 ${Math.round(cashKrw).toLocaleString()}원`;
-
+      $("expTotalKrw").textContent = `${Math.round(totalKrw).toLocaleString()}원`;
+      $("expTotalRaw").textContent = `JPY ${Math.round(totalJpyRaw).toLocaleString()}엔 + KRW ${Math.round(totalKrwRaw).toLocaleString()}원`;
+      $("expSplitMethod").textContent = `카드 ${Math.round(cardKrw).toLocaleString()}원 · 현금 ${Math.round(cashKrw).toLocaleString()}원`;
       const diff = (p1Krw - p2Krw) / 2;
       let settle = "정산 완료 (차액 없음)";
       if (Math.abs(diff) >= 100) {
-        if (diff > 0) settle = `💰 ${state.p2} → ${state.p1}에게 ${Math.round(diff).toLocaleString()}원 송금`;
-        else settle = `💰 ${state.p1} → ${state.p2}에게 ${Math.round(-diff).toLocaleString()}원 송금`;
+        settle = diff > 0
+          ? `💰 ${state.p2} → ${state.p1}에게 ${Math.round(diff).toLocaleString()}원 송금`
+          : `💰 ${state.p1} → ${state.p2}에게 ${Math.round(-diff).toLocaleString()}원 송금`;
       }
-      document.getElementById("settleText").textContent = state.expenses.length ? settle : "정산할 내역 없음";
+      $("settleText").textContent = state.expenses.length ? settle : "정산할 내역 없음";
     }
 
     function renderInfos() {
-      const list = document.getElementById("infoList");
+      const list = $("infoList");
       if (!state.infos.length) {
         list.innerHTML = `<div class="card sub" style="text-align:center;">항공권, 숙소, 공항철도 예약번호 등을 등록해 둬!</div>`;
         return;
@@ -872,296 +1015,431 @@
         el.className = "item";
         el.innerHTML = `
           <div class="row nowrap">
-            <div style="display:flex;align-items:center;gap:6px;">
-              <span class="badge">${esc(inf.cat)}</span>
-              <strong>${esc(inf.title)}</strong>
-            </div>
+            <div style="display:flex;align-items:center;gap:6px;"><span class="badge">${esc(inf.cat)}</span><strong>${esc(inf.title)}</strong></div>
             <button class="sm danger" data-act="del">삭제</button>
           </div>
           ${inf.when ? `<div class="sub">🕒 ${esc(inf.when)}</div>` : ""}
-          ${inf.code ? `
-            <div class="row" style="background:#f4f6fa;padding:8px 10px;border-radius:11px;">
-              <span style="font-family:monospace;font-weight:800;font-size:13px;">${esc(inf.code)}</span>
-              <button class="sm soft" data-act="copy">예약번호 복사</button>
-            </div>` : ""}
+          ${inf.code ? `<div class="row" style="background:#f4f6fa;padding:8px 10px;border-radius:11px;"><span style="font-family:monospace;font-weight:800;font-size:13px;">${esc(inf.code)}</span><button class="sm soft" data-act="copy">예약번호 복사</button></div>` : ""}
           ${inf.memo ? `<div class="sub">${esc(inf.memo)}</div>` : ""}
           ${inf.url ? `<a class="map-link" href="${esc(inf.url)}" target="_blank" rel="noopener">링크 / 지도 열기 ↗</a>` : ""}
         `;
-        const copyBtn = el.querySelector('[data-act="copy"]');
-        if (copyBtn) copyBtn.onclick = () => {
-          navigator.clipboard?.writeText(inf.code);
-          copyBtn.textContent = "복사됨 ✓";
-          setTimeout(() => copyBtn.textContent = "예약번호 복사", 1400);
-        };
+        const cp = el.querySelector('[data-act="copy"]');
+        if (cp) cp.onclick = () => { navigator.clipboard?.writeText(inf.code); cp.textContent = "복사됨 ✓"; setTimeout(() => cp.textContent = "예약번호 복사", 1400); };
         el.querySelector('[data-act="del"]').onclick = async () => {
           state.infos = state.infos.filter(x => x.id !== inf.id);
-          saveLocal(); renderInfos();
-          await pushTab("info");
+          saveLocal(); renderInfos(); await pushTab("info");
         };
         list.appendChild(el);
       });
     }
 
     function renderChecks() {
-      const list = document.getElementById("checkList");
+      const list = $("checkList");
       const doneCnt = state.checks.filter(c => c.done).length;
-      document.getElementById("chkProgress").textContent = `${doneCnt} / ${state.checks.length} 완료`;
+      $("chkProgress").textContent = `${doneCnt} / ${state.checks.length} 완료`;
       list.innerHTML = "";
       state.checks.forEach(c => {
         const row = document.createElement("div");
         row.className = `check-row ${c.done ? "done" : ""}`;
         row.innerHTML = `
           <div class="chk-box">${c.done ? "✓" : ""}</div>
-          <div style="flex:1;min-width:0;">
-            <span class="chk-txt" style="font-size:14px;font-weight:600;">${esc(c.text)}</span>
-          </div>
+          <div style="flex:1;min-width:0;"><span class="chk-txt" style="font-size:14px;font-weight:600;">${esc(c.text)}</span></div>
           <span class="badge gray">${esc(c.owner)}</span>
           <button class="sm soft" style="padding:4px 8px;">✕</button>
         `;
-        row.onclick = async e => {
-          if (e.target.tagName === "BUTTON") return;
-          c.done = !c.done;
-          saveLocal(); renderChecks();
-          await pushTab("check");
-        };
-        row.querySelector("button").onclick = async () => {
-          state.checks = state.checks.filter(x => x.id !== c.id);
-          saveLocal(); renderChecks();
-          await pushTab("check");
-        };
+        row.onclick = async e => { if (e.target.tagName === "BUTTON") return; c.done = !c.done; saveLocal(); renderChecks(); await pushTab("check"); };
+        row.querySelector("button").onclick = async () => { state.checks = state.checks.filter(x => x.id !== c.id); saveLocal(); renderChecks(); await pushTab("check"); };
         list.appendChild(row);
       });
     }
 
+    // 통합 지도 데이터 수집 (5개 카테고리)
+    function collectMapPoints() {
+      const pts = [];
+      state.stays.forEach(s => {
+        const ll = parseLatLng(s.coords);
+        if (ll) pts.push({ k: "stay", label: "확정숙소", color: "#7c3aed", icon: "🏨", wish: false, name: s.name, sub: s.days, rating: "", memo: s.memo, url: s.url, lat: ll[0], lng: ll[1] });
+      });
+      state.plans.forEach(p => {
+        const ll = parseLatLng(p.coords);
+        if (!ll) return;
+        const isFood = p.cat === "식당";
+        pts.push({
+          k: isFood ? "plan_food" : "plan_spot",
+          label: isFood ? "타임테이블-식당" : "타임테이블-장소",
+          color: isFood ? "#dc2626" : "#1d4ed8",
+          icon: isFood ? "🍜" : "🚩",
+          wish: false, name: p.title, sub: `Day ${p.day}${p.time ? " " + p.time : ""}`,
+          rating: "", memo: p.memo, url: p.url, lat: ll[0], lng: ll[1]
+        });
+      });
+      state.wishes.forEach(w => {
+        const ll = parseLatLng(w.coords);
+        if (!ll) return;
+        const isFood = w.cat === "식당";
+        pts.push({
+          k: isFood ? "wish_food" : "wish_spot",
+          label: isFood ? "가고싶은곳-식당" : "가고싶은곳-장소",
+          color: isFood ? "#f43f5e" : "#0ea5e9",
+          icon: isFood ? "🍽️" : "📌",
+          wish: true, name: w.title, sub: w.area,
+          rating: w.rating, memo: w.memo, url: w.url, lat: ll[0], lng: ll[1]
+        });
+      });
+      return pts;
+    }
+
+    function initMap() {
+      if (mapInst || !window.L) return;
+      mapInst = L.map("mapCanvas").setView([35.6812, 139.7671], 11);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "© OpenStreetMap"
+      }).addTo(mapInst);
+      mapLayer = L.layerGroup().addTo(mapInst);
+    }
+
+    function renderMap(fit = false) {
+      const allPts = collectMapPoints();
+      const counts = { stay: 0, plan_food: 0, plan_spot: 0, wish_food: 0, wish_spot: 0 };
+      allPts.forEach(p => counts[p.k]++);
+      Object.keys(counts).forEach(k => { const el = $(`cnt-${k}`); if (el) el.textContent = counts[k]; });
+
+      initMap();
+      if (!mapInst || !mapLayer) return;
+      mapInst.invalidateSize();
+      mapLayer.clearLayers();
+
+      const visible = allPts.filter(p => mapFilterOn[p.k]);
+      const bounds = [];
+      visible.forEach(p => {
+        const divIcon = L.divIcon({
+          className: "",
+          html: `<div class="pin-dot ${p.wish ? "wish-style" : ""}" style="background:${p.color};">${p.icon}</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+        const gmapLink = p.url || `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
+        const popup = `
+          <div style="min-width:160px;font-family:-apple-system,sans-serif;">
+            <div style="font-size:11px;font-weight:700;color:${p.color};">${esc(p.label)}${p.sub ? " · " + esc(p.sub) : ""}</div>
+            <div style="font-size:14px;font-weight:800;margin:2px 0;">${esc(p.name)}</div>
+            ${p.rating ? `<div style="font-size:12px;color:#b45309;font-weight:700;">⭐ ${esc(p.rating)}</div>` : ""}
+            ${p.memo ? `<div style="font-size:12px;color:#555;margin-top:2px;">${esc(p.memo)}</div>` : ""}
+            <a href="${esc(gmapLink)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px;font-size:12px;font-weight:700;color:#155eef;">구글 맵으로 열기 ↗</a>
+          </div>
+        `;
+        L.marker([p.lat, p.lng], { icon: divIcon }).bindPopup(popup).addTo(mapLayer);
+        bounds.push([p.lat, p.lng]);
+      });
+
+      if (fit && bounds.length) {
+        mapInst.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+      }
+      $("mapHint").textContent = visible.length
+        ? `현재 지도에 ${visible.length}개 핀 표시 중 (실선 원 = 확정/일정, 점선 원 = 가고 싶은 곳 후보)`
+        : "표시할 좌표 핀이 아직 없어. 숙소/일정/장소에 구글 맵 링크를 넣어 등록해 봐!";
+    }
+
+    function refreshMapIfOpen() {
+      if (state.activeTab === "map") renderMap(false);
+    }
+
+    function exportMyMapsCsv() {
+      const pts = collectMapPoints();
+      if (!pts.length) return alert("내보낼 좌표가 있는 장소가 아직 없어. 구글 맵 링크로 먼저 등록해 줘!");
+      const csvEsc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const header = ["이름", "카테고리", "위도", "경도", "일차/지역", "별점", "메모", "구글맵URL"];
+      const rows = [header, ...pts.map(p => [p.name, p.label, p.lat, p.lng, p.sub, p.rating, p.memo, p.url])];
+      const csv = "\uFEFF" + rows.map(r => r.map(csvEsc).join(",")).join("\r\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "범죠_일본침공_구글맵용.csv";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
     function switchTab(tab) {
       state.activeTab = tab;
-      ["plan","wish","exp","info","check"].forEach(t => {
-        document.getElementById(`view-${t}`).classList.toggle("hidden", t !== tab);
-      });
+      ["plan","map","wish","todo","exp","more"].forEach(t => $(`view-${t}`).classList.toggle("hidden", t !== tab));
       document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+      saveLocal();
+      if (tab === "map") setTimeout(() => renderMap(true), 60);
+    }
+
+    function switchMoreSub(sub) {
+      state.moreSub = sub;
+      $("sub-info").classList.toggle("hidden", sub !== "info");
+      $("sub-check").classList.toggle("hidden", sub !== "check");
+      document.querySelectorAll("#moreSubToggle button").forEach(b => b.classList.toggle("active", b.dataset.sub === sub));
       saveLocal();
     }
 
     function openSendModal(idx) {
       sendWishIdx = idx;
       const w = state.wishes[idx];
-      document.getElementById("sendTargetName").textContent = `${w.title}${w.area ? ` (${w.area})` : ""}`;
-      const sel = document.getElementById("sendDaySel");
+      $("sendTargetName").textContent = `${w.title}${w.rating ? ` (⭐ ${w.rating})` : ""}${w.area ? ` · ${w.area}` : ""}`;
+      const sel = $("sendDaySel");
       sel.innerHTML = "";
       for (let d = 1; d <= state.dayCount; d++) {
         sel.insertAdjacentHTML("beforeend", `<option value="${d}" ${d === state.activeDay ? "selected" : ""}>Day ${d}</option>`);
       }
-      document.getElementById("sendTime").value = "";
-      document.getElementById("sendDayModal").classList.remove("hidden");
+      $("sendTime").value = "";
+      $("sendDayModal").classList.remove("hidden");
     }
 
     function renderAll() {
-      renderRate();
-      renderPlans();
-      renderWishes();
-      renderExpenses();
-      renderInfos();
-      renderChecks();
-      switchTab(state.activeTab);
+      applyTheme(); renderRate(); renderStays(); renderPlans(); renderWishes();
+      renderTodos(); renderExpenses(); renderInfos(); renderChecks();
+      switchMoreSub(state.moreSub || "info");
+      switchTab(state.activeTab || "plan");
     }
 
-    // 이벤트 바인딩
+    // 이벤트 연결
     document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
-    document.getElementById("btnAuth").onclick = authGoogle;
-    document.getElementById("btnPull").onclick = () => hasToken() ? pullAll() : authGoogle();
+    document.querySelectorAll("#moreSubToggle button").forEach(b => b.onclick = () => switchMoreSub(b.dataset.sub));
+    $("btnPull").onclick = pullAll;
+    $("btnToggleCalc").onclick = () => $("calcBox").classList.toggle("hidden");
+    $("calcJpy").oninput = e => { const v = Number(e.target.value); $("calcKrw").value = v ? Math.round(v * state.jpyRate) : ""; };
+    $("calcKrw").oninput = e => { const v = Number(e.target.value); $("calcJpy").value = v ? Math.round(v / state.jpyRate) : ""; };
 
-    // 환율 계산기 토글 & 양방향 계산
-    document.getElementById("btnToggleCalc").onclick = () => document.getElementById("calcBox").classList.toggle("hidden");
-    document.getElementById("calcJpy").oninput = e => {
-      const v = Number(e.target.value);
-      document.getElementById("calcKrw").value = v ? Math.round(v * state.jpyRate) : "";
-    };
-    document.getElementById("calcKrw").oninput = e => {
-      const v = Number(e.target.value);
-      document.getElementById("calcJpy").value = v ? Math.round(v / state.jpyRate) : "";
-    };
-
-    // 타임테이블 추가
-    document.getElementById("btnAddDay").onclick = async () => {
-      state.dayCount += 1;
-      state.activeDay = state.dayCount;
-      saveLocal(); renderPlans();
-      await pushTab("meta");
-    };
-    document.getElementById("btnAddPlan").onclick = async () => {
-      const title = document.getElementById("pTitle").value.trim();
-      const rawUrl = document.getElementById("pUrl").value.trim();
-      if (!title && !rawUrl) return;
-      const parsed = rawUrl ? parsePlaceInput(rawUrl) : { title, url: "" };
-      state.plans.push({
-        id: uid(),
-        day: state.activeDay,
-        time: document.getElementById("pTime").value,
-        title: title || parsed.title,
-        url: parsed.url || rawUrl,
-        memo: document.getElementById("pMemo").value.trim()
-      });
-      ["pTitle","pUrl","pMemo"].forEach(id => document.getElementById(id).value = "");
-      saveLocal(); renderPlans();
-      await pushTab("plan");
-    };
-
-    // 가고 싶은 곳 추가 & 필터
-    document.querySelectorAll("#wCatToggle button").forEach(b => b.onclick = () => {
-      document.querySelectorAll("#wCatToggle button").forEach(x => x.classList.remove("active"));
-      b.classList.add("active");
-      wCatMode = b.dataset.cat;
-    });
-    document.querySelectorAll("#wishFilter button").forEach(b => b.onclick = () => {
-      document.querySelectorAll("#wishFilter button").forEach(x => x.classList.remove("active"));
-      b.classList.add("active");
-      state.wishFilter = b.dataset.f;
-      renderWishes();
-    });
-    document.getElementById("btnAddWish").onclick = async () => {
-      const raw = document.getElementById("wInput").value.trim();
-      if (!raw) return;
-      const parsed = parsePlaceInput(raw);
-      const cat = wCatMode === "auto" ? parsed.guessedCat : wCatMode;
-      state.wishes.unshift({
-        id: uid(),
-        cat,
-        title: parsed.title,
-        area: document.getElementById("wArea").value.trim(),
-        url: parsed.url,
-        coords: parsed.coords,
-        memo: document.getElementById("wMemo").value.trim(),
-        added: false
-      });
-      ["wInput","wArea","wMemo"].forEach(id => document.getElementById(id).value = "");
-      saveLocal(); renderWishes();
-      await pushTab("wish");
-    };
-
-    // 위시리스트 -> 타임테이블 확정
-    document.getElementById("btnCloseSend").onclick = () => document.getElementById("sendDayModal").classList.add("hidden");
-    document.getElementById("btnConfirmSend").onclick = async () => {
-      if (sendWishIdx < 0) return;
-      const w = state.wishes[sendWishIdx];
-      const targetDay = Number(document.getElementById("sendDaySel").value);
-      state.plans.push({
-        id: uid(),
-        day: targetDay,
-        time: document.getElementById("sendTime").value,
-        title: `${w.cat === "식당" ? "🍜 " : "📍 "}${w.title}`,
-        url: w.url,
-        memo: [w.area, w.memo].filter(Boolean).join(" · ")
-      });
-      state.wishes[sendWishIdx].added = true;
-      state.activeDay = targetDay;
-      document.getElementById("sendDayModal").classList.add("hidden");
-      saveLocal(); renderAll();
-      await pushTab("plan");
-      await pushTab("wish");
-    };
-
-    // 지출 토글 & 등록
-    function bindToggle(selector, setter) {
-      document.querySelectorAll(`${selector} button`).forEach(b => b.onclick = () => {
-        document.querySelectorAll(`${selector} button`).forEach(x => x.classList.remove("active"));
+    const bindToggle = (sel, setter) => {
+      document.querySelectorAll(`${sel} button`).forEach(b => b.onclick = () => {
+        document.querySelectorAll(`${sel} button`).forEach(x => x.classList.remove("active"));
         b.classList.add("active");
-        setter(b.dataset.v);
+        setter(b.dataset.v ?? b.dataset.cat ?? b.dataset.f);
       });
-    }
+    };
+    bindToggle("#pCatToggle", v => pCatMode = v);
+    bindToggle("#wCatToggle", v => wCatMode = v);
+    bindToggle("#wishFilter", v => { state.wishFilter = v; renderWishes(); });
+    bindToggle("#todoFilter", v => { state.todoFilter = v; renderTodos(); });
     bindToggle("#eCurrToggle", v => eCurr = v);
     bindToggle("#ePayerToggle", v => ePayer = v);
     bindToggle("#eMethodToggle", v => eMethod = v);
 
-    document.getElementById("btnAddExp").onclick = async () => {
-      const title = document.getElementById("eTitle").value.trim();
-      const amount = Number(document.getElementById("eAmount").value);
-      if (!title || !amount) return;
-      const today = new Date().toLocaleDateString("ko-KR", { month: "2-digit", day: "2-digit" });
-      state.expenses.push({
-        id: uid(), date: today, title, amount,
-        currency: eCurr, payer: ePayer, method: eMethod,
-        memo: document.getElementById("eMemo").value.trim()
-      });
-      ["eTitle","eAmount","eMemo"].forEach(id => document.getElementById(id).value = "");
-      saveLocal(); renderExpenses();
-      await pushTab("exp");
+    // 확정 숙소 등록
+    $("btnToggleStayForm").onclick = () => $("stayForm").classList.toggle("hidden");
+    $("btnAddStay").onclick = async () => {
+      const raw = $("sInput").value.trim();
+      if (!raw) return;
+      const btn = $("btnAddStay");
+      const local = parsePlaceLocal(raw);
+      let name = local.title, url = local.url, coords = local.coords;
+      if (url && hasValidApi()) {
+        btn.disabled = true; btn.textContent = "숙소 좌표 추출 중...";
+        const srv = await resolveViaServer(url);
+        if (srv) {
+          if (!name || name === "구글 맵 장소") name = srv.title || name;
+          if (srv.coords) coords = srv.coords;
+        }
+        btn.disabled = false; btn.textContent = "확정 숙소 저장 (지도 자동 표시)";
+      }
+      state.stays.push({ id: uid(), name: name || raw, days: $("sDays").value.trim(), url, coords, memo: $("sMemo").value.trim() });
+      ["sInput","sDays","sMemo"].forEach(id => $(id).value = "");
+      $("stayForm").classList.add("hidden");
+      saveLocal(); renderStays(); await pushTab("stay");
     };
 
-    // 중요 정보 등록
-    document.getElementById("btnAddInfo").onclick = async () => {
-      const title = document.getElementById("iTitle").value.trim();
+    // 타임테이블 추가 & 이날 동선 구글맵 열기
+    $("btnAddDay").onclick = async () => { state.dayCount += 1; state.activeDay = state.dayCount; saveLocal(); renderPlans(); await pushTab("meta"); };
+    $("btnAddPlan").onclick = async () => {
+      const titleInput = $("pTitle").value.trim();
+      const rawUrl = $("pUrl").value.trim();
+      if (!titleInput && !rawUrl) return;
+      const btn = $("btnAddPlan");
+      const local = rawUrl ? parsePlaceLocal(rawUrl) : { title: titleInput, url: "", coords: "", guessedCat: parsePlaceLocal(titleInput).guessedCat };
+      let title = titleInput || local.title;
+      let url = local.url || rawUrl;
+      let coords = local.coords;
+      let guessedCat = local.guessedCat;
+
+      if (url && hasValidApi() && (!coords || !title)) {
+        btn.disabled = true; btn.textContent = "추출중";
+        const srv = await resolveViaServer(url);
+        if (srv) {
+          if (!title) title = srv.title || title;
+          if (srv.coords) coords = srv.coords;
+          if (srv.guessedCat) guessedCat = srv.guessedCat;
+        }
+        btn.disabled = false; btn.textContent = "추가";
+      }
+
+      state.plans.push({
+        id: uid(), day: state.activeDay, time: $("pTime").value,
+        title: title || "구글 맵 장소", url, memo: $("pMemo").value.trim(),
+        cat: pCatMode === "auto" ? guessedCat : pCatMode, coords
+      });
+      ["pTitle","pUrl","pMemo"].forEach(id => $(id).value = "");
+      saveLocal(); renderPlans(); await pushTab("plan");
+    };
+
+    $("btnDayRoute").onclick = () => {
+      const stops = state.plans
+        .filter(x => x.day === state.activeDay)
+        .sort((a,b) => (a.time || "99:99").localeCompare(b.time || "99:99"))
+        .map(x => parseLatLng(x.coords) ? x.coords.replace(/\s+/g, "") : x.title)
+        .filter(Boolean);
+      if (stops.length < 1) return alert(`Day ${state.activeDay}에 등록된 장소가 없어.`);
+      if (stops.length === 1) return window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stops[0])}`, "_blank");
+      const origin = encodeURIComponent(stops[0]);
+      const dest = encodeURIComponent(stops[stops.length - 1]);
+      const wp = stops.slice(1, -1).map(encodeURIComponent).join("|");
+      const routeUrl = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${wp ? `&waypoints=${wp}` : ""}&travelmode=transit`;
+      window.open(routeUrl, "_blank");
+    };
+
+    // 지도 필터 & CSV 내보내기
+    document.querySelectorAll("#mapFilters .mf-btn").forEach(b => b.onclick = () => {
+      const k = b.dataset.k;
+      mapFilterOn[k] = !mapFilterOn[k];
+      b.classList.toggle("on", mapFilterOn[k]);
+      renderMap(false);
+    });
+    $("btnFitMap").onclick = () => renderMap(true);
+    $("btnExportCsv").onclick = exportMyMapsCsv;
+
+    // 가고 싶은 곳 추가
+    $("btnAddWish").onclick = async () => {
+      const raw = $("wInput").value.trim();
+      if (!raw) return;
+      const btn = $("btnAddWish");
+      const local = parsePlaceLocal(raw);
+      let title = local.title, url = local.url, coords = local.coords, guessedCat = local.guessedCat, rating = "";
+
+      if (url && hasValidApi()) {
+        btn.disabled = true; btn.textContent = "조회중...";
+        setStatus("구글 맵 정보(이름·좌표·별점) 추출 중...");
+        const srv = await resolveViaServer(url);
+        if (srv) {
+          if (!title || title === "구글 맵 장소") title = srv.title || title;
+          if (srv.coords) coords = srv.coords;
+          if (srv.rating) rating = srv.rating;
+          if (srv.guessedCat) guessedCat = srv.guessedCat;
+        }
+        btn.disabled = false; btn.textContent = "저장";
+      }
+
+      state.wishes.unshift({
+        id: uid(), cat: wCatMode === "auto" ? guessedCat : wCatMode,
+        title: title || "구글 맵 장소", area: $("wArea").value.trim(),
+        url, coords, memo: $("wMemo").value.trim(), added: false, rating
+      });
+      ["wInput","wArea","wMemo"].forEach(id => $(id).value = "");
+      saveLocal(); renderWishes(); await pushTab("wish");
+    };
+
+    // 위시리스트 -> 타임테이블 보내기 (좌표·카테고리 유지!)
+    $("btnCloseSend").onclick = () => $("sendDayModal").classList.add("hidden");
+    $("btnConfirmSend").onclick = async () => {
+      if (sendWishIdx < 0) return;
+      const w = state.wishes[sendWishIdx];
+      const targetDay = Number($("sendDaySel").value);
+      state.plans.push({
+        id: uid(), day: targetDay, time: $("sendTime").value,
+        title: w.title, url: w.url,
+        memo: [w.rating ? `⭐${w.rating}` : "", w.area, w.memo].filter(Boolean).join(" · "),
+        cat: w.cat || "장소",
+        coords: w.coords || ""
+      });
+      state.wishes[sendWishIdx].added = true;
+      state.activeDay = targetDay;
+      $("sendDayModal").classList.add("hidden");
+      saveLocal(); renderAll(); switchTab("plan");
+      await pushTab("plan"); await pushTab("wish");
+    };
+
+    // 하고 싶은 일 추가
+    $("btnAddTodo").onclick = async () => {
+      const text = $("tText").value.trim();
+      if (!text) return;
+      state.todos.unshift({ id: uid(), text, who: $("tWho").value, memo: $("tMemo").value.trim(), done: false });
+      $("tText").value = ""; $("tMemo").value = "";
+      saveLocal(); renderTodos(); await pushTab("todo");
+    };
+
+    // 지출 추가
+    $("btnAddExp").onclick = async () => {
+      const title = $("eTitle").value.trim(), amount = Number($("eAmount").value);
+      if (!title || !amount) return;
+      const d = new Date();
+      state.expenses.push({
+        id: uid(), date: `${d.getMonth()+1}/${d.getDate()}`, title, amount,
+        currency: eCurr, payer: ePayer, method: eMethod, memo: $("eMemo").value.trim()
+      });
+      ["eTitle","eAmount","eMemo"].forEach(id => $(id).value = "");
+      saveLocal(); renderExpenses(); await pushTab("exp");
+    };
+
+    // 중요 정보 & 준비물 추가
+    $("btnAddInfo").onclick = async () => {
+      const title = $("iTitle").value.trim();
       if (!title) return;
       state.infos.unshift({
-        id: uid(),
-        cat: document.getElementById("iCat").value,
-        title,
-        when: document.getElementById("iWhen").value.trim(),
-        code: document.getElementById("iCode").value.trim(),
-        url: document.getElementById("iUrl").value.trim(),
-        memo: document.getElementById("iMemo").value.trim()
+        id: uid(), cat: $("iCat").value, title, when: $("iWhen").value.trim(),
+        code: $("iCode").value.trim(), url: $("iUrl").value.trim(), memo: $("iMemo").value.trim()
       });
-      ["iTitle","iWhen","iCode","iUrl","iMemo"].forEach(id => document.getElementById(id).value = "");
-      saveLocal(); renderInfos();
-      await pushTab("info");
+      ["iTitle","iWhen","iCode","iUrl","iMemo"].forEach(id => $(id).value = "");
+      saveLocal(); renderInfos(); await pushTab("info");
     };
-
-    // 준비물 등록
-    document.getElementById("btnAddCheck").onclick = async () => {
-      const text = document.getElementById("cText").value.trim();
+    $("btnAddCheck").onclick = async () => {
+      const text = $("cText").value.trim();
       if (!text) return;
-      state.checks.push({ id: uid(), text, owner: document.getElementById("cOwner").value, done: false });
-      document.getElementById("cText").value = "";
-      saveLocal(); renderChecks();
-      await pushTab("check");
+      state.checks.push({ id: uid(), text, owner: $("cOwner").value, done: false });
+      $("cText").value = "";
+      saveLocal(); renderChecks(); await pushTab("check");
     };
 
-    // 설정 모달
-    document.getElementById("btnSettings").onclick = () => {
-      document.getElementById("cfgSheetId").value = state.sheetId;
-      document.getElementById("cfgRateSheetId").value = state.rateSheetId;
-      document.getElementById("cfgRateCell").value = state.rateCell;
-      document.getElementById("cfgManual100").value = Math.round(state.jpyRate * 100);
-      document.getElementById("cfgP1").value = state.p1;
-      document.getElementById("cfgP2").value = state.p2;
-      document.getElementById("settingsModal").classList.remove("hidden");
+    // 설정 & 배경화면
+    $("btnSettings").onclick = () => {
+      $("cfgApiUrl").value = state.apiUrl;
+      $("cfgApiKey").value = state.apiKey;
+      $("cfgManual100").value = "";
+      $("cfgP1").value = state.p1;
+      $("cfgP2").value = state.p2;
+      applyTheme();
+      $("settingsModal").classList.remove("hidden");
     };
-    document.getElementById("btnCloseSettings").onclick = () => document.getElementById("settingsModal").classList.add("hidden");
-    document.getElementById("btnCreateSheet").onclick = createTripSheet;
-    document.getElementById("btnPushAll").onclick = pushAll;
-    document.getElementById("btnOpenSheet").onclick = () => {
-      if (!state.sheetId) return alert("연결된 시트 ID가 없어.");
-      window.open(`https://docs.google.com/spreadsheets/d/${state.sheetId}`, "_blank");
+    $("btnCloseSettings").onclick = () => $("settingsModal").classList.add("hidden");
+    $("cfgBgFile").onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      state.bgImage = await compressBg(f); saveLocal(); applyTheme();
     };
-    document.getElementById("btnCopyInvite").onclick = () => {
-      if (!state.sheetId) return alert("먼저 시트를 생성하거나 시트 ID를 입력해줘.");
-      const invite = `${location.origin}${location.pathname}?sheet=${encodeURIComponent(state.sheetId)}`;
-      navigator.clipboard?.writeText(invite);
-      alert("친구 초대 링크 복사 완료!\n(구글 드라이브에서 시트도 친구에게 [편집자]로 공유해 줘)");
+    $("btnClearBg").onclick = () => { state.bgImage = ""; $("cfgBgFile").value = ""; saveLocal(); applyTheme(); };
+    $("cfgBgDim").oninput = e => { state.bgDim = Number(e.target.value); saveLocal(); applyTheme(); };
+    $("cfgCardAlpha").oninput = e => { state.cardAlpha = Number(e.target.value); saveLocal(); applyTheme(); };
+
+    $("btnPushAll").onclick = async () => {
+      await pushTab("stay"); await pushTab("plan"); await pushTab("wish"); await pushTab("todo");
+      await pushTab("exp"); await pushTab("info"); await pushTab("check"); await pushTab("meta");
+      alert("전체 데이터를 구글 시트(+ 지도내보내기 탭)에 업로드했어!");
     };
-    document.getElementById("btnSaveSettings").onclick = async () => {
-      state.sheetId = document.getElementById("cfgSheetId").value.trim();
-      state.rateSheetId = document.getElementById("cfgRateSheetId").value.trim();
-      state.rateCell = document.getElementById("cfgRateCell").value.trim();
-      const m100 = Number(document.getElementById("cfgManual100").value);
+    $("btnCopyShare").onclick = () => {
+      navigator.clipboard?.writeText(`${location.origin}${location.pathname}`);
+      alert("공유 링크 복사 완료! 친구한테 보내면 배경화면이랑 지도까지 그대로 같이 떠.");
+    };
+    $("btnSaveSettings").onclick = async () => {
+      state.apiUrl = $("cfgApiUrl").value.trim() || DEFAULT_API_URL;
+      state.apiKey = $("cfgApiKey").value.trim() || DEFAULT_API_KEY;
+      const m100 = Number($("cfgManual100").value);
       if (m100 > 0) { state.jpyRate = m100 / 100; state.rateSource = "수동 입력"; }
-      state.p1 = document.getElementById("cfgP1").value.trim() || "범";
-      state.p2 = document.getElementById("cfgP2").value.trim() || "죠";
+      state.p1 = $("cfgP1").value.trim() || "범";
+      state.p2 = $("cfgP2").value.trim() || "죠";
       ePayer = state.p1;
       saveLocal();
-      document.getElementById("settingsModal").classList.add("hidden");
-      renderAll();
-      if (hasToken() && state.sheetId) {
-        await pushTab("meta");
-        await pullAll();
-      }
+      $("settingsModal").classList.add("hidden");
+      applyTheme();
+      await pushTab("meta");
+      await pullAll();
     };
 
-    // 앱 복귀 시 자동 최신화
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && hasToken() && state.sheetId) pullAll();
+      if (document.visibilityState === "visible") pullAll();
     });
 
     renderAll();
+    pullAll();
     fetchPublicRate();
   </script>
 </body>
